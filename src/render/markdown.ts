@@ -11,7 +11,7 @@ import {
   trailingBlockId,
   type CalloutToken,
 } from "./obsidian.js";
-import { convertWikilinks } from "./rawMarkdown.js";
+import { convertObsidianMarkdown } from "./rawMarkdown.js";
 import { vaultFiles } from "../vault.js";
 import {
   resolveWikilink,
@@ -34,7 +34,7 @@ import {
  * Markdown (`Accept: text/markdown`, or `?format=md` / `?format=markdown`), the
  * source is returned as `text/markdown` instead of the rendered page: the file
  * without its `%%comments%%`, and with wikilinks turned into Markdown links
- * when `convertWikilinks` is on.
+ * when `convertObsidianMarkdown` is on.
  *
  * `roots` are the resolution roots to search for a `_templates/markdown.eta`
  * override; the embedded fallback is used when none supply one. `root` is the
@@ -59,8 +59,8 @@ export async function renderMarkdown(
 
   if (wantsRawMarkdown(request)) {
     const body =
-      config.convertWikilinks === true
-        ? convertWikilinks(source, vaultResolver(vault), request.origin ?? "")
+      config.convertObsidianMarkdown === true
+        ? convertObsidianMarkdown(source, vaultResolver(vault), request.origin ?? "")
         : source;
     return new Response(body, {
       status: 200,

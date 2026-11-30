@@ -6,7 +6,7 @@ changes these settings:
 - `siteTitle`, `indexFilename`, `defaultType`, and `defaultExtension`.
 - [`directoryListing`](domains.md#directory-listings).
 - [`defaultVisibility`](visibility.md#set-the-default).
-- [`convertWikilinks`](wikilinks.md#raw-markdown-output).
+- [`convertObsidianMarkdown`](obsidian-syntax.md#raw-markdown-output).
 - The [WebDAV](webdav.md) settings.
 - The admin password.
 

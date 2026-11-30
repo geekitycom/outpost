@@ -31,9 +31,9 @@
 <p class="help">Applies to notes whose front matter sets neither public nor private.</p>
 </div>
 <div class="field">
-<input name="convertWikilinks" type="hidden" value="off">
-<label class="check"><input name="convertWikilinks" type="checkbox"<% if (it.convertWikilinks) { %> checked<% } %>> Convert wikilinks to Markdown links in raw Markdown</label>
-<p class="help">When a note is fetched as Markdown, rewrite its [[wikilinks]] as standard links with full URLs, for other Markdown readers.</p>
+<input name="convertObsidianMarkdown" type="hidden" value="off">
+<label class="check"><input name="convertObsidianMarkdown" type="checkbox"<% if (it.convertObsidianMarkdown) { %> checked<% } %>> Convert Obsidian syntax to standard Markdown in raw Markdown</label>
+<p class="help">When a note is fetched as Markdown, rewrite its [[wikilinks]] as standard links with full URLs, and its highlights, callouts, and block ids as plain Markdown, for other Markdown readers.</p>
 </div>
 </fieldset>
 <fieldset>

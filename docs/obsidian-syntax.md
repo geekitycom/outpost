@@ -81,3 +81,28 @@ The shipped `markdown.css` colors callouts by type: `note` and `info` blue,
 `tip` and `success` green, `warning` and `question` yellow, `danger` and
 `bug` red, and `quote` and `example` grey. Obsidian's aliases of these types,
 such as `caution` and `error`, get the same colors. Other types are blue.
+
+## Raw Markdown output
+
+A note's raw Markdown (`?format=md`, `?format=markdown`, or
+`Accept: text/markdown`) keeps its Obsidian syntax by default, without its
+comments. Readers such as BonBon and [mdbrowse](https://md.geekity.com) do not
+understand that syntax. To serve them standard Markdown, set
+`"convertObsidianMarkdown": true` in `config.json`, or select **Convert
+Obsidian syntax to standard Markdown in raw Markdown** on the
+[admin page](admin.md). The key
+[merges down the cascade](configuration.md#how-settings-merge). The default is
+`false`.
+
+With the setting on, Outpost rewrites the syntax in the response:
+
+| You write | The raw Markdown has |
+|-----------|----------------------|
+| `[[Note]]` and other wikilinks | A Markdown link with an absolute URL; see [Raw Markdown output](wikilinks.md#raw-markdown-output) for every form. |
+| `==text==` | `**text**` |
+| `> [!warning]- Back up first` | `> **Back up first**`, so the callout is a plain blockquote. |
+| `> [!tip]` | `> **Tip**` |
+| `Some text. ^serving` | `Some text.` |
+
+Every other byte of the file is unchanged, including front matter, code spans,
+code blocks, and line endings. The `Content-Type` is still `text/markdown`.

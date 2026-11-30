@@ -66,7 +66,7 @@ describe("%%comments%%", () => {
     ["an unclosed comment, to the end of the note", "Shown.\n\n%%\nsecret\n\nmore secret\n", "Shown.\n\n"],
     ["a comment closed inside code", "a %%secret `x%%` b\n", "a ` b\n"],
   ])("removes %s from HTML and raw Markdown", async (_, source, expected) => {
-    for (const config of [{}, { convertWikilinks: true }]) {
+    for (const config of [{}, { convertObsidianMarkdown: true }]) {
       put("vault.test/config.json", config);
       expect(await raw(source)).toBe(expected);
       expect(await html(source)).not.toMatch(/secret|%%/);
@@ -170,5 +170,46 @@ describe("callouts", () => {
 
   it("escapes the type", async () => {
     expect(await html('> [!a"b] T\n> x')).toContain('data-callout="a&quot;b"');
+  });
+});
+
+describe("raw Markdown with convertObsidianMarkdown", () => {
+  const source = [
+    "A ==big [[Other]]== deal. ^p1",
+    "",
+    "- item ^li-2",
+    "",
+    "> [!warning]- Read [[Other]] first",
+    "> Body ==x==.",
+    "> > [!tip]",
+    "> > Inner.",
+    "",
+    "`==code== ^no`",
+    "",
+  ].join("\n");
+
+  it("rewrites highlights, callouts, and block ids when on", async () => {
+    put("vault.test/config.json", { convertObsidianMarkdown: true });
+    const url = "http://vault.test/Other.md";
+    expect(await raw(source)).toBe(
+      [
+        `A **big [Other](${url})** deal.`,
+        "",
+        "- item",
+        "",
+        `> **Read [Other](${url}) first**`,
+        "> Body **x**.",
+        "> > **Tip**",
+        "> > Inner.",
+        "",
+        "`==code== ^no`",
+        "",
+      ].join("\n"),
+    );
+  });
+
+  it("returns the file's bytes when off", async () => {
+    put("vault.test/config.json", {});
+    expect(await raw(source)).toBe(source);
   });
 });

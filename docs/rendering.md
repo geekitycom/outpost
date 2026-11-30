@@ -25,9 +25,9 @@ A rendered file can also be served as its source:
 
 - For `.md`, send `Accept: text/markdown`, or add `?format=md` or
   `?format=markdown`. Outpost returns the Markdown as `text/markdown`, without
-  its [`%%comments%%`](obsidian-syntax.md#comments). With `convertWikilinks`
-  on, wikilinks in it become standard links; see
-  [Raw Markdown output](wikilinks.md#raw-markdown-output).
+  its [`%%comments%%`](obsidian-syntax.md#comments). With
+  `convertObsidianMarkdown` on, its Obsidian syntax becomes standard Markdown;
+  see [Raw Markdown output](obsidian-syntax.md#raw-markdown-output).
 - For `.opml`, send `Accept: text/x-opml`, or add `?format=opml`. Outpost
   returns the OPML XML as `text/x-opml`.
 

@@ -86,18 +86,10 @@ Obsidian matches headings by their text with formatting removed. Outpost's
 ## Raw Markdown output
 
 Other Markdown tools do not understand wikilinks. A reader such as
-[mdbrowse](https://md.geekity.com) fetches a note's raw Markdown and follows
-standard Markdown links. To give such tools working links, set
-`"convertWikilinks": true` in `config.json`, or select **Convert wikilinks to
-Markdown links in raw Markdown** on the [admin page](admin.md). The key
-[merges down the cascade](configuration.md#how-settings-merge). The default is
-`false`.
-
-With the setting on, the raw Markdown response (`?format=md`,
-`?format=markdown`, or `Accept: text/markdown`) has each wikilink replaced.
-Every other byte of the file is unchanged, including front matter, code spans,
-code blocks, and line endings, except that
-[comments](obsidian-syntax.md#comments) are always removed. The `Content-Type` is still `text/markdown`.
+[mdbrowse](https://md.geekity.com) or BonBon fetches a note's raw Markdown and
+follows standard Markdown links. To give such tools working links, turn on
+[`convertObsidianMarkdown`](obsidian-syntax.md#raw-markdown-output). With the
+setting on, the raw Markdown response has each wikilink replaced:
 
 | You write | The raw Markdown has |
 |-----------|----------------------|

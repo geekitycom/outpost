@@ -109,6 +109,7 @@ export function createApp(config: Config): Hono {
             format: url.searchParams.get("format") ?? undefined,
           },
           roots,
+          result.root,
         );
         log(c.req.method, host, pathname, res.status);
         return res;

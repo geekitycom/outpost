@@ -51,7 +51,7 @@ describe("serveFile", () => {
     expect(res.headers.get("content-type")).toBe("text/html; charset=utf-8");
     const body = await res.text();
     expect(body).toContain("<title>Notes</title>");
-    expect(body).toContain("<h1>Notes</h1>");
+    expect(body).toContain('<h1 id="notes">Notes</h1>');
     expect(body).toContain("hello");
     expect(body).not.toMatch(/https?:\/\//);
   });

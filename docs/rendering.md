@@ -8,7 +8,7 @@ get the raw source of a rendered file, and how to change the page templates.
 
 | Extension | Behavior |
 |-----------|----------|
-| `.md` | Rendered to HTML in a template, as `text/html`. The page title is the first `# H1`. Without one, the title is `siteTitle`, and without that, the file name. The page links to its source with `<link rel="alternate" type="text/markdown">`. |
+| `.md` | Rendered to HTML in a template, as `text/html`. The page title is the first `# H1`. Without one, the title is `siteTitle`, and without that, the file name. The page links to its source with `<link rel="alternate" type="text/markdown">`. Obsidian `[[wikilinks]]` become links; see [Obsidian wikilinks](wikilinks.md). |
 | `.opml` | Rendered as a collapsible outline, as `text/html`. Each headline's `text` is rendered as inline Markdown, so links, `## ` headings, and raw HTML pass through. The attributes `flBulletedSubs` and `flNumberedSubs` mark a headline's children with bullets or numbers. `collapse="true"` starts a headline collapsed. The page title is the OPML `<head><title>`, then `siteTitle`, then the file name. The page links to its source with `<link rel="alternate" type="text/x-opml">`. Malformed OPML returns a plain-text 500. |
 | `.html`, `.htm` | Served as they are, as `text/html`. |
 | `.js` | Served as a static file, as `text/javascript`. Outpost never runs it. |

@@ -61,7 +61,7 @@ describe("cascade end-to-end", () => {
     const res = await get(app, "/notes.md", "example.com");
     expect(res.status).toBe(200);
     const body = await res.text();
-    expect(body).toContain("<h1>Notes</h1>");
+    expect(body).toContain('<h1 id="notes">Notes</h1>');
     // Only the layout the styled markdown.eta extends emits this external sheet
     // link; the embedded MARKDOWN_FALLBACK inlines its CSS — so the cascade won.
     expect(body).toContain('href="/css/markdown.css"');

@@ -120,7 +120,8 @@ Open `https://notes.example.com/` in a browser:
 - If your vault has an `index.md` at the top, you see it as a page.
 - If it does not, you see a list of the vault's top-level notes and folders.
 - Select a note to see it as a page. The first `# H1` in the note is the page
-  title.
+  title. Its `[[wikilinks]]` link to the other notes. See
+  [Obsidian wikilinks](wikilinks.md).
 
 Each folder without an `index.md` also shows a listing. To show a home page,
 add `index.md` to the top of your vault and sync again.

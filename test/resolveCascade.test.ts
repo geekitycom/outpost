@@ -21,19 +21,19 @@ describe("resolveInRoots", () => {
   it("finds a file present only in a later root via fall-through", () => {
     expect(
       resolveInRoots([primary, fallback], "/only-fallback.html", config),
-    ).toEqual({ kind: "file", path: join(fallback, "only-fallback.html") });
+    ).toEqual({ kind: "file", path: join(fallback, "only-fallback.html"), root: fallback });
   });
 
   it("lets an earlier root shadow the same file in a later root", () => {
     expect(
       resolveInRoots([primary, fallback], "/shared.html", config),
-    ).toEqual({ kind: "file", path: join(primary, "shared.html") });
+    ).toEqual({ kind: "file", path: join(primary, "shared.html"), root: primary });
   });
 
   it("resolves a file present only in the earlier root", () => {
     expect(
       resolveInRoots([primary, fallback], "/only-primary.html", config),
-    ).toEqual({ kind: "file", path: join(primary, "only-primary.html") });
+    ).toEqual({ kind: "file", path: join(primary, "only-primary.html"), root: primary });
   });
 
   it("returns notFound when the path is missing from every root", () => {

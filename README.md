@@ -310,10 +310,13 @@ and OPML are not rendered. These are hidden from listings, return `404` to
 reads, and return `403` to writes, deletes, copies, and moves:
 
 - `config.json` at the top of the folder, which holds the password hash.
-- Every name that starts with a dot, such as `.env` or `.DS_Store`.
+- Outpost's own temporary files, named `.<name>.<12 hex digits>.tmp`, which
+  exist only while a save is in progress.
 
-Files and folders that start with `_`, such as `_templates/`, are visible and
-editable over WebDAV even though the site never serves them.
+Every other name is visible and editable, including dot-files such as
+`.obsidian/` and `.DS_Store` and folders such as `_templates/`. The public
+site never serves a path with a segment that starts with `.` or `_`, so these
+stay private to WebDAV.
 
 **Path.** WebDAV answers at its path and everything below it, and hides site
 files there. If the path is the admin page's path or contains it, WebDAV stays
@@ -329,20 +332,41 @@ password.
   then `rclone ls site:`.
 - **cadaver**: `cadaver https://<host>/webdav/`.
 
+**Using with Sync Engine (Obsidian).** In the Sync Engine plugin, add a WebDAV
+remote:
+
+- Server URL: `https://<host>/webdav/`, or the configured `path`.
+- Authentication: Basic, with the admin username and password.
+- Leave **File metadata** off. Outpost accepts `PROPPATCH` but stores no
+  dead properties, so the metadata Sync Engine writes would not read back.
+- Leave **Nextcloud chunked upload** off. Outpost is not Nextcloud; plain
+  `PUT` handles whole files.
+- The single `Depth: infinity` listing option works, and is faster than one
+  request per folder.
+
+Sync Engine syncs the vault's `.obsidian/` folder like any other folder.
+
 Protocol notes:
 
 - Every request needs Basic auth, OPTIONS included, and every response is
   `Cache-Control: no-store`. Serve WebDAV only over HTTPS.
-- `PROPFIND` with `Depth: infinity` (or no `Depth`) is answered as
-  `Depth: 1`. Every `PROPFIND` returns the same live properties, whatever the
-  request body asks for.
+- `PROPFIND` with `Depth: infinity` (or no `Depth`) returns the whole tree.
+  Symlinks that point outside the host folder are left out, and a symlink
+  loop is listed once, not followed. Every `PROPFIND` returns the same live
+  properties, whatever the request body asks for.
+- `GET` honours a single byte range (`Range: bytes=a-b`, `a-`, or `-n`) with
+  `206 Partial Content`, and `If-Range` with an ETag or the exact
+  `Last-Modified` date. A range past the end gets `416`. A multi-range or
+  malformed `Range` gets the whole file.
+- The ETag combines the file's inode, size, and modification time to the
+  microsecond. `PUT` returns the new ETag, and `MOVE` keeps it.
 - Locks are advisory. `LOCK` returns a token so that Finder and Explorer mount
   the folder read-write, but nothing enforces it. Two clients can still
   overwrite each other's changes.
 - `PROPPATCH` accepts every change and stores nothing. Finder and Explorer
   set properties after a copy and treat a refusal as a failed copy.
-- `PUT` writes to a temporary dot-file next to the target, then renames it, so
-  readers never see a half-written file.
+- `PUT` writes to a hidden temporary file next to the target, then renames
+  it, so readers never see a half-written file.
 
 ---
 

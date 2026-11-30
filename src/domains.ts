@@ -23,6 +23,31 @@ export function normalizeHost(raw: string | undefined | null): string | undefine
 }
 
 /**
+ * The origin a client used to reach the site, for absolute URLs: the `Host`
+ * header, else `X-Forwarded-Host`, with the scheme from `X-Forwarded-Proto`
+ * or else the request URL. Forwarded headers count only when `trustForwarded`
+ * is on, as for routing. Falls back to `url`'s origin when there is no valid
+ * host.
+ */
+export function requestOrigin(
+  url: URL,
+  header: (name: string) => string | undefined,
+  trustForwarded: boolean,
+): string {
+  const forwarded = (name: string) =>
+    trustForwarded ? header(name)?.split(",")[0]?.trim() : undefined;
+  const proto = forwarded("x-forwarded-proto")?.toLowerCase();
+  const scheme = proto === "http" || proto === "https" ? proto : url.protocol.slice(0, -1);
+  const host = header("host") ?? forwarded("x-forwarded-host");
+  if (!host) return url.origin;
+  try {
+    return new URL(`${scheme}://${host}`).origin;
+  } catch {
+    return url.origin;
+  }
+}
+
+/**
  * The exact host's folder, the first cascade root. The admin page and WebDAV
  * write only here, never to a fallback root.
  */

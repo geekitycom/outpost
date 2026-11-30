@@ -1,4 +1,5 @@
-import { posix } from "node:path";
+import { extname, posix } from "node:path";
+import type { TokenizerExtension } from "marked";
 
 /**
  * An Obsidian wikilink as written: `[[target#heading|alias]]`, or an embed
@@ -42,6 +43,90 @@ export function parseWikilink(
       alias: alias === "" ? undefined : alias,
     },
   };
+}
+
+/**
+ * The Marked tokenizer for wikilinks, shared by the HTML renderer and the raw
+ * Markdown converter so both find the same links. Tokens carry the parsed
+ * {@link Wikilink} as `link`.
+ */
+export const WIKILINK_TOKENIZER: TokenizerExtension = {
+  name: "wikilink",
+  level: "inline",
+  start: (src: string) => {
+    const i = src.indexOf("[[");
+    if (i < 0) return undefined;
+    return i > 0 && src[i - 1] === "!" ? i - 1 : i;
+  },
+  tokenizer: (src: string) => {
+    const parsed = parseWikilink(src);
+    if (!parsed) return undefined;
+    return { type: "wikilink", raw: parsed.raw, link: parsed.link };
+  },
+};
+
+const IMAGE_EXTENSIONS = new Set([
+  ".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg", ".avif", ".bmp",
+]);
+
+/**
+ * What a wikilink shows and where it points, for any output format. A URL is
+ * a site path (`/a%20b.md#heading`) or a same-page fragment (`#heading`), and
+ * `undefined` when the target resolves to no file.
+ */
+export type WikilinkView =
+  | { kind: "link"; text: string; href: string | undefined }
+  | {
+      kind: "image";
+      alt: string;
+      src: string | undefined;
+      width: string | undefined;
+      height: string | undefined;
+    };
+
+/**
+ * Decide what `link` renders as. `resolve` maps a target to a vault-relative
+ * path. Image embeds become images; other embeds become plain links, since
+ * notes are not transcluded.
+ */
+export function viewWikilink(
+  link: Wikilink,
+  resolve: (target: string) => string | undefined,
+): WikilinkView {
+  const heading = link.headings.at(-1);
+  const fragment = heading === undefined ? "" : slugify(heading);
+  const hash = fragment === "" ? "" : `#${encodeURIComponent(fragment)}`;
+  const shown = [link.target.replace(/\.md$/i, ""), ...link.headings]
+    .filter((part) => part !== "")
+    .join(" > ");
+  const text = link.alias ?? shown;
+
+  if (link.target === "") return { kind: "link", text, href: hash || "#" };
+
+  const path = resolve(link.target);
+  const url =
+    path === undefined
+      ? undefined
+      : `/${path.split("/").map(encodeURIComponent).join("/")}`;
+
+  if (link.embed && IMAGE_EXTENSIONS.has(extname(link.target).toLowerCase())) {
+    const { alt, width, height } = imageAlias(link.alias);
+    return { kind: "image", alt: alt ?? link.target, src: url, width, height };
+  }
+  return { kind: "link", text, href: url === undefined ? undefined : url + hash };
+}
+
+/** Split an image embed's `alt|300x200` alias into alt text and size. */
+function imageAlias(alias: string | undefined): {
+  alt: string | undefined;
+  width: string | undefined;
+  height: string | undefined;
+} {
+  const parts = alias === undefined ? [] : alias.split("|");
+  const size = /^(\d+)(?:x(\d+))?$/.exec(parts.at(-1)?.trim() ?? "");
+  if (size) parts.pop();
+  const alt = parts.join("|").trim();
+  return { alt: alt === "" ? undefined : alt, width: size?.[1], height: size?.[2] };
 }
 
 /** Case- and normalization-insensitive comparison key for a path. */

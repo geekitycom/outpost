@@ -4,11 +4,13 @@ import { Marked, marked, type Tokens } from "marked";
 import type { EffectiveConfig } from "../domainConfig.js";
 import { splitFrontMatter } from "../frontMatter.js";
 import type { ServeRequest } from "../serve.js";
+import { convertWikilinks } from "./rawMarkdown.js";
 import { vaultFiles } from "../vault.js";
 import {
-  parseWikilink,
   resolveWikilink,
   slugify,
+  viewWikilink,
+  WIKILINK_TOKENIZER,
   type Wikilink,
 } from "../wikilinks.js";
 import {
@@ -24,7 +26,8 @@ import {
  *
  * Content negotiation, mirroring `.opml`: when the request asks for raw
  * Markdown (`Accept: text/markdown`, or `?format=md` / `?format=markdown`), the
- * untouched source is returned as `text/markdown` instead of the rendered page.
+ * source is returned as `text/markdown` instead of the rendered page: untouched,
+ * or with wikilinks turned into Markdown links when `convertWikilinks` is on.
  *
  * `roots` are the resolution roots to search for a `_templates/markdown.eta`
  * override; the embedded fallback is used when none supply one. `root` is the
@@ -38,9 +41,20 @@ export async function renderMarkdown(
   root?: string,
 ): Promise<Response> {
   const source = await readFile(filePath, "utf8");
+  const vault: Vault | undefined =
+    root === undefined
+      ? undefined
+      : {
+          sourcePath: relative(root, filePath).split(sep).join("/"),
+          files: () => vaultFiles(root, config),
+        };
 
   if (wantsRawMarkdown(request)) {
-    return new Response(source, {
+    const body =
+      config.convertWikilinks === true
+        ? convertWikilinks(source, vaultResolver(vault), request.origin ?? "")
+        : source;
+    return new Response(body, {
       status: 200,
       headers: { "content-type": "text/markdown; charset=utf-8" },
     });
@@ -56,12 +70,7 @@ export async function renderMarkdown(
     template,
     roots,
     basename(filePath),
-    root === undefined
-      ? undefined
-      : {
-          sourcePath: relative(root, filePath).split(sep).join("/"),
-          files: () => vaultFiles(root, config),
-        },
+    vault,
   );
   return new Response(html, {
     status: 200,
@@ -132,9 +141,17 @@ export interface Vault {
   files: () => readonly string[];
 }
 
-const IMAGE_EXTENSIONS = new Set([
-  ".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg", ".avif", ".bmp",
-]);
+/**
+ * Resolve a page's wikilink targets within `vault`, which lists its files
+ * only on the first call. Without a vault nothing resolves.
+ */
+function vaultResolver(vault: Vault | undefined): (target: string) => string | undefined {
+  let files: readonly string[] | undefined;
+  return (target) => {
+    files ??= vault?.files() ?? [];
+    return resolveWikilink(target, vault?.sourcePath ?? "", files);
+  };
+}
 
 /**
  * A Marked instance for one page: headings get unique ids, and wikilinks
@@ -143,11 +160,7 @@ const IMAGE_EXTENSIONS = new Set([
  */
 function pageMarked(vault: Vault | undefined): Marked {
   const usedIds = new Set<string>();
-  let files: readonly string[] | undefined;
-  const resolve = (target: string) => {
-    files ??= vault?.files() ?? [];
-    return resolveWikilink(target, vault?.sourcePath ?? "", files);
-  };
+  const resolve = vaultResolver(vault);
 
   return new Marked({
     renderer: {
@@ -164,18 +177,7 @@ function pageMarked(vault: Vault | undefined): Marked {
     },
     extensions: [
       {
-        name: "wikilink",
-        level: "inline",
-        start: (src: string) => {
-          const i = src.indexOf("[[");
-          if (i < 0) return undefined;
-          return i > 0 && src[i - 1] === "!" ? i - 1 : i;
-        },
-        tokenizer: (src: string) => {
-          const parsed = parseWikilink(src);
-          if (!parsed) return undefined;
-          return { type: "wikilink", raw: parsed.raw, link: parsed.link };
-        },
+        ...WIKILINK_TOKENIZER,
         renderer: (token) => renderWikilink(token["link"] as Wikilink, resolve),
       },
     ],
@@ -186,54 +188,18 @@ function renderWikilink(
   link: Wikilink,
   resolve: (target: string) => string | undefined,
 ): string {
-  const heading = link.headings.at(-1);
-  const fragment = heading === undefined ? "" : slugify(heading);
-  const hash = fragment === "" ? "" : `#${encodeURIComponent(fragment)}`;
-  const shown = [link.target.replace(/\.md$/i, ""), ...link.headings]
-    .filter((part) => part !== "")
-    .join(" > ");
-
-  if (link.target === "") {
-    const text = escapeHtml(link.alias ?? shown);
-    return `<a class="wikilink" href="${hash || "#"}">${text}</a>`;
-  }
-
-  const path = resolve(link.target);
-  const href =
-    path === undefined
-      ? undefined
-      : `/${path.split("/").map(encodeURIComponent).join("/")}`;
-
-  if (link.embed && IMAGE_EXTENSIONS.has(extname(link.target).toLowerCase())) {
-    const { alt, width, height } = imageAlias(link.alias);
-    const altText = escapeHtml(alt ?? link.target);
-    if (href === undefined) {
-      return `<span class="wikilink unresolved">${altText}</span>`;
-    }
+  const view = viewWikilink(link, resolve);
+  if (view.kind === "image") {
+    const alt = escapeHtml(view.alt);
+    if (view.src === undefined) return `<span class="wikilink unresolved">${alt}</span>`;
     const size =
-      (width ? ` width="${width}"` : "") + (height ? ` height="${height}"` : "");
-    return `<img class="wikilink" src="${escapeHtml(href)}" alt="${altText}"${size}>`;
+      (view.width ? ` width="${view.width}"` : "") +
+      (view.height ? ` height="${view.height}"` : "");
+    return `<img class="wikilink" src="${escapeHtml(view.src)}" alt="${alt}"${size}>`;
   }
-
-  // Embedded notes and other files render as a plain link: no transclusion.
-  const text = escapeHtml(link.alias ?? shown);
-  if (href === undefined) {
-    return `<span class="wikilink unresolved">${text}</span>`;
-  }
-  return `<a class="wikilink" href="${escapeHtml(href + hash)}">${text}</a>`;
-}
-
-/** Split an image embed's `alt|300x200` alias into alt text and size. */
-function imageAlias(alias: string | undefined): {
-  alt: string | undefined;
-  width: string | undefined;
-  height: string | undefined;
-} {
-  const parts = alias === undefined ? [] : alias.split("|");
-  const size = /^(\d+)(?:x(\d+))?$/.exec(parts.at(-1)?.trim() ?? "");
-  if (size) parts.pop();
-  const alt = parts.join("|").trim();
-  return { alt: alt === "" ? undefined : alt, width: size?.[1], height: size?.[2] };
+  const text = escapeHtml(view.text);
+  if (view.href === undefined) return `<span class="wikilink unresolved">${text}</span>`;
+  return `<a class="wikilink" href="${escapeHtml(view.href)}">${text}</a>`;
 }
 
 function escapeHtml(text: string): string {

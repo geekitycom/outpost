@@ -3,7 +3,7 @@ import { join } from "node:path";
 import type { Context } from "hono";
 import { checkBasicAuth, hashPassword, MIN_PASSWORD_LENGTH } from "./auth.js";
 import type { Config } from "./config.js";
-import { hostFolder, normalizeHost } from "./domains.js";
+import { hostFolder, normalizeHost, requestOrigin } from "./domains.js";
 import {
   CONTENT_KEYS,
   isUnderPath,
@@ -61,14 +61,15 @@ interface WebdavForm {
 }
 
 /**
- * `webdav`, `directoryListing`, and `defaultVisibility` are undefined when the
- * form lacks that field (an older template).
+ * `webdav`, `directoryListing`, `defaultVisibility`, and `convertWikilinks`
+ * are undefined when the form lacks that field (an older template).
  */
 interface Submitted {
   values: Values;
   webdav: WebdavForm | undefined;
   directoryListing: boolean | undefined;
   defaultVisibility: Visibility | undefined;
+  convertWikilinks: boolean | undefined;
 }
 type FormResult =
   | (Submitted & { ok: true; password: string | undefined })
@@ -132,7 +133,8 @@ export async function handleAdmin(
       passwordHash:
         form.password === undefined ? undefined : await hashPassword(form.password),
       webdav: form.webdav && webdavToWrite(form.webdav, layers),
-      directoryListing: directoryListingToWrite(form.directoryListing, layers),
+      directoryListing: checkboxToWrite("directoryListing", form.directoryListing, layers),
+      convertWikilinks: checkboxToWrite("convertWikilinks", form.convertWikilinks, layers),
       defaultVisibility: defaultVisibilityToWrite(form.defaultVisibility, layers),
     });
   } catch (err) {
@@ -169,15 +171,13 @@ function webdavToWrite(form: WebdavForm, { own, inherited }: Layers): WebdavConf
   };
 }
 
-/** The host's `directoryListing` after a save, by the same rule as {@link webdavToWrite}. */
-function directoryListingToWrite(
+/** A top-level checkbox's key after a save, by the same rule as {@link webdavToWrite}. */
+function checkboxToWrite(
+  key: "directoryListing" | "convertWikilinks",
   checked: boolean | undefined,
   { own, inherited }: Layers,
 ): boolean | undefined {
-  return own.directoryListing === undefined &&
-    checked === (inherited.directoryListing ?? false)
-    ? undefined
-    : checked;
+  return own[key] === undefined && checked === (inherited[key] ?? false) ? undefined : checked;
 }
 
 /** The host's `defaultVisibility` after a save, by the same rule as {@link webdavToWrite}. */
@@ -237,8 +237,10 @@ function parseForm(body: Record<string, unknown>): FormResult {
       : undefined;
   // A hidden "off" precedes the checkbox, and the last value wins, so the
   // field is absent only when the template has no such checkbox.
-  const directoryListing =
-    typeof body.directoryListing === "string" ? body.directoryListing === "on" : undefined;
+  const checkbox = (name: string) =>
+    typeof body[name] === "string" ? body[name] === "on" : undefined;
+  const directoryListing = checkbox("directoryListing");
+  const convertWikilinks = checkbox("convertWikilinks");
   const visibility = body.defaultVisibility;
   const defaultVisibility =
     visibility === "public" || visibility === "private" ? visibility : undefined;
@@ -249,6 +251,7 @@ function parseForm(body: Record<string, unknown>): FormResult {
     webdav,
     directoryListing,
     defaultVisibility,
+    convertWikilinks,
     error,
   });
   if (missing.length > 0) return fail(`Missing form fields: ${missing.join(", ")}.`);
@@ -274,22 +277,29 @@ function parseForm(body: Record<string, unknown>): FormResult {
   const password = typeof body.newPassword === "string" ? body.newPassword : "";
   const confirm = typeof body.confirmPassword === "string" ? body.confirmPassword : "";
   if (password === "" && confirm === "") {
-    return { ok: true, values, webdav, directoryListing, defaultVisibility, password: undefined };
+    return {
+      ok: true,
+      values,
+      webdav,
+      directoryListing,
+      defaultVisibility,
+      convertWikilinks,
+      password: undefined,
+    };
   }
   if (password !== confirm) return fail("The new passwords do not match.");
   if (password.length < MIN_PASSWORD_LENGTH) {
     return fail(`The new password must be at least ${MIN_PASSWORD_LENGTH} characters.`);
   }
-  return { ok: true, values, webdav, directoryListing, defaultVisibility, password };
-}
-
-/** The site's origin as the browser sees it, for showing the WebDAV URL. */
-function origin(c: Context, config: Config): string {
-  const url = new URL(c.req.url);
-  const forwarded = config.trustForwardedHeaders
-    ? c.req.header("x-forwarded-proto")?.split(",")[0]?.trim()
-    : undefined;
-  return `${forwarded || url.protocol.slice(0, -1)}://${c.req.header("host") ?? url.host}`;
+  return {
+    ok: true,
+    values,
+    webdav,
+    directoryListing,
+    defaultVisibility,
+    convertWikilinks,
+    password,
+  };
 }
 
 function hasControlChars(value: string): boolean {
@@ -314,6 +324,11 @@ function renderForm(
   const { folder, own, inherited } = loadLayers(ctx);
   const merged = loadDomainConfigCascade(ctx.roots);
   const live = resolveWebdav(merged.webdav, merged.admin);
+  const origin = requestOrigin(
+    new URL(c.req.url),
+    (name) => c.req.header(name),
+    ctx.config.trustForwardedHeaders,
+  );
   const fallback: Partial<Values> = {
     indexFilename: ctx.config.indexFilename,
     defaultType: ctx.config.defaultType,
@@ -336,12 +351,13 @@ function renderForm(
     })),
     directoryListing: state.directoryListing ?? merged.directoryListing === true,
     defaultVisibility: state.defaultVisibility ?? merged.defaultVisibility ?? "public",
+    convertWikilinks: state.convertWikilinks ?? merged.convertWikilinks === true,
     webdav: {
       enabled: state.webdav?.enabled ?? merged.webdav?.enabled === true,
       path: state.webdav?.path ?? own.webdav?.path ?? "",
       placeholder: inherited.webdav?.path ?? "/webdav",
       readOnly: state.webdav?.readOnly ?? merged.webdav?.readOnly === true,
-      url: live && `${origin(c, ctx.config)}${live.path}/`,
+      url: live && `${origin}${live.path}/`,
     },
   };
   const source = loadTemplateSource(ctx.roots, "admin") ?? ADMIN_FALLBACK;

@@ -16,6 +16,8 @@ export interface ServeRequest {
   accept?: string | undefined;
   /** Value of the `?format=` query parameter, if any. */
   format?: string | undefined;
+  /** The site's origin (`https://host`), for absolute URLs in raw Markdown. */
+  origin?: string | undefined;
 }
 
 /**

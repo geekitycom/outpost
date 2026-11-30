@@ -12,14 +12,18 @@ import {
   type CalloutToken,
 } from "./obsidian.js";
 import { convertObsidianMarkdown } from "./rawMarkdown.js";
-import { vaultIndex, type VaultIndex } from "../vault.js";
+import { baseHtml } from "../bases/render.js";
 import {
-  parseWikilink,
-  resolveWikilink,
-  slugify,
-  viewWikilink,
-  type Wikilink,
-} from "../wikilinks.js";
+  blockEmbeds,
+  pageScope,
+  planEmbed,
+  resolveIn,
+  viewIn,
+  type NoteScope,
+  type VaultDisk,
+} from "./embeds.js";
+import { vaultIndex, type VaultIndex } from "../vault.js";
+import { parseWikilink, slugify, type Wikilink } from "../wikilinks.js";
 import {
   loadTemplateSource,
   MARKDOWN_FALLBACK,
@@ -56,12 +60,13 @@ export async function renderMarkdown(
       : {
           sourcePath: relative(root, filePath).split(sep).join("/"),
           index: () => vaultIndex(root, config),
+          disk: { root, config },
         };
 
   if (wantsRawMarkdown(request)) {
     const body =
       config.convertObsidianMarkdown === true
-        ? convertObsidianMarkdown(source, vaultResolver(vault), request.origin ?? "")
+        ? convertObsidianMarkdown(source, scopeOf(vault), request.origin ?? "")
         : source;
     return new Response(body, {
       status: 200,
@@ -138,8 +143,9 @@ export function renderMarkdownPage(
   const title = frontMatterString(data, "title") ?? extractTitle(markdown) ?? fallbackTitle;
   const description = frontMatterString(data, "description");
   const imageRef = frontMatterString(data, "image") ?? frontMatterString(data, "cover");
-  const image = imageUrl(imageRef, pageUrl, vaultResolver(vault));
-  const body = pageMarked(vault).parse(markdown, { async: false });
+  const scope = scopeOf(vault);
+  const image = imageUrl(imageRef, pageUrl, (target) => resolveIn(scope, target));
+  const body = noteMarked(scope, new Set()).parse(markdown, { async: false });
   const markdownHref = fileName
     ? `${encodeURIComponent(fileName)}?format=md`
     : "?format=md";
@@ -191,33 +197,40 @@ export interface Vault {
   /** The page's path relative to the vault root, POSIX separators. */
   sourcePath: string;
   index: () => VaultIndex;
+  /** The folder to read embedded notes from; without it, embeds are links. */
+  disk?: VaultDisk;
+}
+
+const NO_FILES: VaultIndex = { files: [], aliases: new Map() };
+
+/** The page's {@link NoteScope}. Without a vault nothing resolves. */
+function scopeOf(vault: Vault | undefined): NoteScope {
+  return pageScope(vault?.sourcePath ?? "", vault?.index ?? (() => NO_FILES), vault?.disk);
 }
 
 /**
- * Resolve a page's wikilink targets within `vault`, whose index is read only
- * on the first call. Without a vault nothing resolves.
- */
-function vaultResolver(vault: Vault | undefined): (target: string) => string | undefined {
-  let index: VaultIndex | undefined;
-  return (target) => {
-    index ??= vault?.index() ?? { files: [], aliases: new Map() };
-    return resolveWikilink(target, vault?.sourcePath ?? "", index.files, index.aliases);
-  };
-}
-
-/**
- * A Marked instance for one page: headings get unique ids, wikilinks render
- * as links into `vault`, and the rest of Obsidian's syntax renders as HTML.
- * Per page because heading ids dedupe within it. The vault's file list is
- * read only when the page has a wikilink.
+ * A Marked instance for one note of a page, the page itself or a note
+ * embedded in it: element ids are unique in `usedIds`, which the page's
+ * notes share; wikilinks render as links resolved from the note; block
+ * embeds render the embedded content; and the rest of Obsidian's syntax
+ * renders as HTML. The vault's file list is read only when the page has a
+ * wikilink.
  *
  * A paragraph or list item that ends in a block id marker (` ^id`) gets the
  * HTML id `^id`, which `[[Note#^id]]` links to. Heading ids never hold `^`,
- * so the two cannot clash.
+ * so the two cannot clash. A repeated id, from an embed, gets `-1`, `-2`.
  */
-function pageMarked(vault: Vault | undefined): Marked {
-  const usedIds = new Set<string>();
-  const resolve = vaultResolver(vault);
+function noteMarked(scope: NoteScope, usedIds: Set<string>): Marked {
+  const uniqueId = (base: string): string => {
+    let id = base;
+    for (let n = 1; usedIds.has(id); n++) id = `${base}-${n}`;
+    usedIds.add(id);
+    return id;
+  };
+  const blockIdAttribute = (tokens: readonly Token[] | undefined): string => {
+    const id = trailingBlockId(tokens);
+    return id === undefined ? "" : ` id="${escapeHtml(uniqueId(`^${id}`))}"`;
+  };
 
   return new Marked({
     renderer: {
@@ -226,12 +239,11 @@ function pageMarked(vault: Vault | undefined): Marked {
         const text = this.parser.parseInline(tokens, this.parser.textRenderer);
         const slug = slugify(decodeEntities(text.replace(/<[^>]*>/g, "")));
         if (slug === "") return `<h${depth}>${html}</h${depth}>\n`;
-        let id = slug;
-        for (let n = 1; usedIds.has(id); n++) id = `${slug}-${n}`;
-        usedIds.add(id);
-        return `<h${depth} id="${escapeHtml(id)}">${html}</h${depth}>\n`;
+        return `<h${depth} id="${escapeHtml(uniqueId(slug))}">${html}</h${depth}>\n`;
       },
       paragraph({ tokens }: Tokens.Paragraph) {
+        const embeds = blockEmbeds(tokens);
+        if (embeds) return embeds.map((link) => renderEmbed(link, scope, usedIds)).join("");
         return `<p${blockIdAttribute(tokens)}>${this.parser.parseInline(tokens)}</p>\n`;
       },
       listitem(item: Tokens.ListItem) {
@@ -244,7 +256,7 @@ function pageMarked(vault: Vault | undefined): Marked {
       ...OBSIDIAN_TOKENIZERS,
       {
         name: "wikilink",
-        renderer: (token) => renderWikilink(token["link"] as Wikilink, resolve),
+        renderer: (token) => renderWikilink(token["link"] as Wikilink, scope),
       },
       {
         name: "highlight",
@@ -273,11 +285,36 @@ function pageMarked(vault: Vault | undefined): Marked {
   });
 }
 
-function renderWikilink(
-  link: Wikilink,
-  resolve: (target: string) => string | undefined,
-): string {
-  const view = viewWikilink(link, resolve);
+/**
+ * A block embed: the embedded note's content or base's views in a
+ * `<div class="embed">` headed by a link to the source, or, when there is
+ * nothing to embed, the link alone in a paragraph.
+ */
+function renderEmbed(link: Wikilink, scope: NoteScope, usedIds: Set<string>): string {
+  const embed = planEmbed(link, scope, (query, name) =>
+    "error" in query
+      ? `<p class="base-error" role="alert">${escapeHtml(`Could not read ${name}: ${query.error}`)}</p>\n`
+      : baseHtml(query.result, query.vault),
+  );
+  // An embed's target resolved, so its view is a link with an href.
+  const view = viewIn(scope, link);
+  if (embed === undefined || view.kind !== "link" || view.href === undefined) {
+    return `<p>${renderWikilink(link, scope)}</p>\n`;
+  }
+  const content =
+    embed.kind === "base"
+      ? embed.output
+      : noteMarked(embed.scope, usedIds).parse(embed.markdown, { async: false });
+  const href = escapeHtml(view.href);
+  return (
+    `<div class="embed" data-embed-src="${href}">\n` +
+    `<div class="embed-title"><a class="wikilink" href="${href}">${escapeHtml(view.text)}</a></div>\n` +
+    `${content}</div>\n`
+  );
+}
+
+function renderWikilink(link: Wikilink, scope: NoteScope): string {
+  const view = viewIn(scope, link);
   if (view.kind === "image") {
     const alt = escapeHtml(view.alt);
     if (view.src === undefined) return `<span class="wikilink unresolved">${alt}</span>`;
@@ -289,12 +326,6 @@ function renderWikilink(
   const text = escapeHtml(view.text);
   if (view.href === undefined) return `<span class="wikilink unresolved">${text}</span>`;
   return `<a class="wikilink" href="${escapeHtml(view.href)}">${text}</a>`;
-}
-
-/** ` id="^x"` when `tokens` end with the block id marker `^x`, else nothing. */
-function blockIdAttribute(tokens: readonly Token[] | undefined): string {
-  const id = trailingBlockId(tokens);
-  return id === undefined ? "" : ` id="^${escapeHtml(id)}"`;
 }
 
 function escapeHtml(text: string): string {

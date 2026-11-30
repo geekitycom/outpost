@@ -23,12 +23,13 @@ and fenced code blocks stay literal.
 | `![[image.png]]`              | An inline image.                                        |
 | `![[image.png\|300]]`         | An image 300 pixels wide. `300x200` sets the height too. |
 | `![[image.png\|A cat\|300]]`  | An image with alt text `A cat`, 300 pixels wide.        |
-| `![[Note]]`                   | A link to the note. Outpost does not transclude notes.  |
+| `![[Note]]`                   | The note's content in place. See [Embeds](obsidian-syntax.md#embeds). |
 
 In a table, write the separator as `\|`, as Obsidian does.
 
 Images are files ending in `.png`, `.jpg`, `.jpeg`, `.gif`, `.webp`, `.svg`,
-`.avif`, or `.bmp`. An embed of any other file renders as a link.
+`.avif`, or `.bmp`. Notes and bases embed their content. An embed of any other
+file renders as a link.
 
 A link renders as `<a class="wikilink">` whose `href` is the file's path on the
 site, with the `.md` extension kept. A target that matches no file renders as
@@ -122,7 +123,7 @@ setting on, the raw Markdown response has each wikilink replaced:
 | `[[Note#My Heading]]` | `[Note \> My Heading](https://notes.example.com/Note.md#my-heading)` |
 | `[[#Headings]]` | `[Headings](#headings)` |
 | `![[cat.png\|A cat\|300]]` | `![A cat](https://notes.example.com/cat.png)` |
-| `![[Note]]` | `[Note](https://notes.example.com/Note.md)` |
+| `See ![[Note]] here.` | `See [Note](https://notes.example.com/Note.md) here.` An embed on its own lines is [replaced by the note](obsidian-syntax.md#embeds-in-raw-markdown). |
 | `[[Missing]]`, or a link to a private note | `Missing` |
 
 - The link text is the text the HTML page shows. Outpost puts a backslash
@@ -141,5 +142,6 @@ setting on, the raw Markdown response has each wikilink replaced:
 
 ## Not supported
 
-- Transclusion: `![[Note]]` renders as a link, not the note's content.
+- An embed inside other text renders as a link. See
+  [Embeds](obsidian-syntax.md#embeds).
 - Wikilinks in OPML outlines.

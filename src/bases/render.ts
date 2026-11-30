@@ -2,10 +2,10 @@
  * Serve a `.base` file: run it over the vault it was found in, then render
  * the views as an HTML page or, on request, as raw Markdown tables.
  *
- * Embedding a base in a note (`![[x.base]]`) needs no new engine: with
- * `const { result, vault } = queryBase(source, root, config, embeddingNote)`,
- * `baseHtml(result, vault)` is the views as an HTML fragment, with `this` set
- * to the embedding note (from `readNote`), as Obsidian sets it.
+ * A note embeds a base (`![[x.base]]`) through the same engine:
+ * `render/embeds.ts` runs {@link queryBase} with `this` set to the embedding
+ * note, as Obsidian sets it, and shows {@link baseHtml} or
+ * {@link baseViewsMarkdown}.
  */
 import { readFile } from "node:fs/promises";
 import { basename, extname, relative, sep } from "node:path";
@@ -236,7 +236,12 @@ export function baseHtml(result: BaseResult, vault: Vault): string {
  * Links are absolute, built on `origin`, for readers that strip HTML.
  */
 export function baseMarkdown(title: string, result: BaseResult, vault: Vault, origin: string): string {
-  const lines = [`# ${inline(title)}`, ""];
+  return `# ${inline(title)}\n\n${baseViewsMarkdown(result, vault, origin)}`;
+}
+
+/** The views as Markdown, without a title: what an embed of the base shows. */
+export function baseViewsMarkdown(result: BaseResult, vault: Vault, origin: string): string {
+  const lines: string[] = [];
   for (const warning of result.warnings) lines.push(`*${inline(warning)}*`, "");
   for (const view of result.views) {
     lines.push(`## ${inline(view.name)}`, "");

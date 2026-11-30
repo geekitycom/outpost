@@ -32,6 +32,9 @@ What you get:
   Markdown.
 - Callouts, `==highlights==`, and `[[Note#^block]]` links render as they do in
   Obsidian.
+- Embeds (`![[Note]]`, `![[Note#Heading]]`, `![[Note#^block]]`,
+  `![[Books.base]]`) show the note, section, block, or base in place, in HTML
+  and in the raw Markdown that BonBon reads.
 - `%%Comments%%` stay private. The site never shows them, in HTML or in raw
   Markdown.
 - Obsidian Bases (`.base` files) render as tables of your notes. An

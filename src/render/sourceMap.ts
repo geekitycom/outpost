@@ -5,6 +5,8 @@ export interface PlacedToken {
   token: Token;
   start: number;
   end: number;
+  /** How many tokens contain this one: 0 for a top-level block. */
+  depth: number;
 }
 
 /**
@@ -28,7 +30,7 @@ export function placeTokens(text: string, lexer: Marked): PlacedToken[] {
     offset + removedAt.filter((at) => at < offset).length;
 
   const placed: PlacedToken[] = [];
-  collect(lexer.lexer(normalized), normalized, 0, normalized.length, placed);
+  collect(lexer.lexer(normalized), normalized, 0, normalized.length, 0, placed);
   return placed.map((p) => ({ ...p, start: toSource(p.start), end: toSource(p.end) }));
 }
 
@@ -37,16 +39,17 @@ function collect(
   src: string,
   from: number,
   limit: number,
+  depth: number,
   out: PlacedToken[],
 ): void {
   let cursor = from;
   for (const token of tokens) {
     const { at, length } = locate(token.raw, src, cursor, limit);
     const found = at >= 0;
-    if (found) out.push({ token, start: at, end: at + length });
+    if (found) out.push({ token, start: at, end: at + length, depth });
     const start = found ? at : cursor;
     const end = found ? at + length : limit;
-    collect(childTokens(token), src, start, end, out);
+    collect(childTokens(token), src, start, end, depth + 1, out);
     if (found) cursor = end;
   }
 }

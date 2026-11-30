@@ -1,5 +1,7 @@
+import { baseViewsMarkdown } from "../bases/render.js";
 import { splitFrontMatter } from "../frontMatter.js";
-import { viewWikilink, type Wikilink, type WikilinkView } from "../wikilinks.js";
+import type { Wikilink, WikilinkView } from "../wikilinks.js";
+import { blockEmbeds, planEmbed, viewIn, type NoteScope } from "./embeds.js";
 import { calloutTitle, obsidianLexer, type CalloutToken } from "./obsidian.js";
 import { placeTokens, type PlacedToken } from "./sourceMap.js";
 
@@ -14,27 +16,46 @@ interface Edit {
  * Rewrite Obsidian syntax in a Markdown source as standard Markdown, leaving
  * every other byte as it was:
  *
- * - a wikilink becomes a Markdown link or image;
+ * - a top-level paragraph of only note or base embeds becomes the embedded
+ *   Markdown, itself converted, with links resolved from the embedded note;
+ * - any other wikilink becomes a Markdown link or image;
  * - `==text==` becomes `**text**`;
  * - a callout's `[!type] Title` line becomes `**Title**`, leaving a plain
  *   blockquote;
  * - a block id marker (` ^id`) is removed.
  *
  * Syntax is found with the tokenizers the HTML renderer uses, so front
- * matter, code spans, and code blocks stay literal. `resolve` maps a target
- * to a vault-relative path; `origin` (`https://host`) makes site paths
- * absolute.
+ * matter, code spans, and code blocks stay literal. `scope` is the note's
+ * place in the vault; `origin` (`https://host`) makes site paths absolute.
  */
 export function convertObsidianMarkdown(
   source: string,
-  resolve: (target: string) => string | undefined,
+  scope: NoteScope,
   origin: string,
 ): string {
   const { body } = splitFrontMatter(source);
-  const edits = placeTokens(body, obsidianLexer)
-    .flatMap((placed) => editsFor(placed, body, resolve, origin))
-    .sort((a, b) => a.start - b.start || a.end - b.end);
-  let out = source.slice(0, source.length - body.length);
+  return source.slice(0, source.length - body.length) + convertBody(body, scope, origin);
+}
+
+function convertBody(body: string, scope: NoteScope, origin: string): string {
+  const edits: Edit[] = [];
+  // The end of the last block embed: tokens inside it are already replaced.
+  let replaced = 0;
+  for (const placed of placeTokens(body, obsidianLexer)) {
+    if (placed.start < replaced) continue;
+    const { token, start, end, depth } = placed;
+    // Only a top-level paragraph: embedded lines could not carry a container's `>` or indent.
+    const embeds = depth === 0 && token.type === "paragraph" ? blockEmbeds(token.tokens) : undefined;
+    if (embeds) {
+      const text = embeds.map((link) => transclude(link, scope, origin)).join("\n\n");
+      edits.push({ start, end: start + body.slice(start, end).trimEnd().length, text });
+      replaced = end;
+      continue;
+    }
+    edits.push(...editsFor(placed, body, scope, origin));
+  }
+  edits.sort((a, b) => a.start - b.start || a.end - b.end);
+  let out = "";
   let cursor = 0;
   for (const edit of edits) {
     out += body.slice(cursor, edit.start) + edit.text;
@@ -43,15 +64,27 @@ export function convertObsidianMarkdown(
   return out + body.slice(cursor);
 }
 
+/** A block embed as Markdown: the embedded content, else a link. */
+function transclude(link: Wikilink, scope: NoteScope, origin: string): string {
+  const embed = planEmbed(link, scope, (query, name) =>
+    "error" in query
+      ? `*${escapeText(`Could not read ${name}: ${query.error}`)}*`
+      : baseViewsMarkdown(query.result, query.vault, origin).trim(),
+  );
+  if (embed === undefined) return toMarkdown(viewIn(scope, link), origin);
+  if (embed.kind === "base") return embed.output;
+  return convertBody(embed.markdown, embed.scope, origin).trim();
+}
+
 function editsFor(
   { token, start, end }: PlacedToken,
   body: string,
-  resolve: (target: string) => string | undefined,
+  scope: NoteScope,
   origin: string,
 ): Edit[] {
   switch (token.type) {
     case "wikilink": {
-      const view = viewWikilink(token["link"] as Wikilink, resolve);
+      const view = viewIn(scope, token["link"] as Wikilink);
       return [{ start, end, text: toMarkdown(view, origin) }];
     }
     case "highlight":

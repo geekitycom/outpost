@@ -64,3 +64,22 @@ describe("renderMarkdownPage is self-contained", () => {
     expect(html).not.toMatch(/<script/i);
   });
 });
+
+describe("renderMarkdownPage advertises the raw Markdown", () => {
+  it("builds the ?format=md href from the file name (so an index link works at /)", () => {
+    const html = renderMarkdownPage("# Doc", "fb", undefined, [], "index.md");
+    expect(html).toContain(
+      '<link rel="alternate" type="text/markdown" href="index.md?format=md" title="Markdown">',
+    );
+  });
+
+  it("URL-encodes a file name with reserved characters", () => {
+    const html = renderMarkdownPage("# Doc", "fb", undefined, [], "my notes.md");
+    expect(html).toContain('href="my%20notes.md?format=md"');
+  });
+
+  it("falls back to a bare query when no file name is given", () => {
+    const html = renderMarkdownPage("# Doc", "fb");
+    expect(html).toContain('href="?format=md"');
+  });
+});

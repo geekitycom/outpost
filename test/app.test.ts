@@ -79,6 +79,32 @@ describe("app catch-all serving", () => {
     expect(body).not.toMatch(/https?:\/\//);
   });
 
+  it("advertises the raw Markdown with a rel=alternate link", async () => {
+    const res = await get("/notes.md", { Host: "example.com" });
+    expect(await res.text()).toContain(
+      '<link rel="alternate" type="text/markdown" href="notes.md?format=md" title="Markdown">',
+    );
+  });
+
+  it.each(["md", "markdown", "MD"])(
+    "serves raw Markdown when ?format=%s is sent",
+    async (format) => {
+      const res = await get(`/notes.md?format=${format}`, { Host: "example.com" });
+      expect(res.status).toBe(200);
+      expect(res.headers.get("content-type")).toBe("text/markdown; charset=utf-8");
+      expect(await res.text()).toBe("# Notes\nhello");
+    },
+  );
+
+  it("serves raw Markdown when Accept: text/markdown is sent", async () => {
+    const res = await get("/notes.md", {
+      Host: "example.com",
+      Accept: "text/markdown",
+    });
+    expect(res.headers.get("content-type")).toBe("text/markdown; charset=utf-8");
+    expect(await res.text()).toBe("# Notes\nhello");
+  });
+
   it("renders a .opml file to a collapsible HTML page", async () => {
     const res = await get("/outline.opml", { Host: "example.com" });
     expect(res.status).toBe(200);

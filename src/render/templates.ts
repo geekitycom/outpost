@@ -89,7 +89,7 @@ export function loadTemplateSource(
 /**
  * Emergency Markdown page template used when no `_templates/markdown.eta` is
  * found in any root. Self-contained (inline CSS, no external assets, no
- * scripts). Slots: `title` (escaped) and `body` (already-rendered HTML). The
+ * scripts). Slots: `title`/`markdownHref` (escaped) and `body` (already-rendered HTML). The
  * full styled version ships as `domains.example/default/_templates/markdown.eta`.
  */
 export const MARKDOWN_FALLBACK = `<!doctype html>
@@ -98,6 +98,7 @@ export const MARKDOWN_FALLBACK = `<!doctype html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title><%= it.title %></title>
+<link rel="alternate" type="text/markdown" href="<%= it.markdownHref %>" title="Markdown">
 <style>
 :root { color-scheme: light dark; }
 body {

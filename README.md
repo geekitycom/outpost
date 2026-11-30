@@ -128,7 +128,7 @@ Within a domain folder:
 
 | Extension        | Behavior                                                                                                   |
 |------------------|------------------------------------------------------------------------------------------------------------|
-| `.md`            | Rendered Markdown → HTML in a self-contained template. The first `# H1` becomes the title (else the file name). `Content-Type: text/html`. |
+| `.md`            | Rendered Markdown → HTML in a self-contained template. The first `# H1` becomes the title (else the file name). `Content-Type: text/html`. The page advertises the source with `<link rel="alternate" type="text/markdown">`. **Except**: with `Accept: text/markdown`, `?format=md`, or `?format=markdown`, the raw Markdown is served as `text/markdown`. |
 | `.opml`          | Rendered outline → collapsible HTML; each headline's `text` is rendered as inline Markdown (links, `## ` headings, and raw HTML pass through). Headline attributes `flBulletedSubs`/`flNumberedSubs` mark subs with bullets/numbers and `collapse="true"` starts them collapsed. `text/html`. **Except**: with `Accept: text/x-opml` or `?format=opml`, the raw OPML XML is served as `text/x-opml`. |
 | `.html`, `.htm`  | Served as-is, `text/html`. Not cached, so in-place edits are served fresh.                                  |
 | `.js`            | Served as a **static** file (`text/javascript`) — never executed.                                          |

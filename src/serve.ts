@@ -23,8 +23,8 @@ export interface ServeRequest {
  * Read a resolved file and return a web `Response` with the right Content-Type.
  *
  * Dispatch by extension so renderers slot in without the caller caring: `.md`
- * and `.opml` parse and wrap their content in a self-contained HTML template;
- * `.opml` also honors raw-OPML content negotiation (needs `request`). Every
+ * and `.opml` parse and wrap their content in a self-contained HTML template,
+ * and both honor raw-source content negotiation (needs `request`). Every
  * other extension is served as-is with a MIME derived from the extension. `.js`
  * is served as static `text/javascript`, never executed.
  *
@@ -44,7 +44,7 @@ export async function serveFile(
 
   switch (ext) {
     case ".md":
-      return renderMarkdown(filePath, config, roots);
+      return renderMarkdown(filePath, config, request, roots);
     case ".opml":
       return renderOpml(filePath, config, request, roots);
     default:

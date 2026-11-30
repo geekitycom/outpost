@@ -19,12 +19,12 @@ const config: Config = {
 describe("resolvePath", () => {
   it("serves an existing html file", () => {
     const r = resolvePath(domainFolder, "/page.html", config);
-    expect(r).toEqual({ kind: "file", path: join(domainFolder, "page.html") });
+    expect(r).toEqual({ kind: "file", path: join(domainFolder, "page.html"), root: domainFolder });
   });
 
   it("serves a static .js file (path only — never executed)", () => {
     const r = resolvePath(domainFolder, "/app.js", config);
-    expect(r).toEqual({ kind: "file", path: join(domainFolder, "app.js") });
+    expect(r).toEqual({ kind: "file", path: join(domainFolder, "app.js"), root: domainFolder });
   });
 
   it("returns notFound for a missing file", () => {
@@ -74,6 +74,7 @@ describe("resolvePath", () => {
     expect(resolvePath(domainFolder, "/sub/", config)).toEqual({
       kind: "file",
       path: join(domainFolder, "sub", "index.html"),
+      root: domainFolder,
     });
   });
 
@@ -81,6 +82,7 @@ describe("resolvePath", () => {
     expect(resolvePath(domainFolder, "/", config)).toEqual({
       kind: "file",
       path: join(domainFolder, "index.html"),
+      root: domainFolder,
     });
   });
 

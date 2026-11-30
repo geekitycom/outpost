@@ -49,7 +49,7 @@ describe("per-domain config.json threading", () => {
     expect(res.status).toBe(200);
     expect(res.headers.get("content-type")).toBe("text/html; charset=utf-8");
     const body = await res.text();
-    expect(body).toContain("<h1>Rendered Readme</h1>");
+    expect(body).toContain('<h1 id="rendered-readme">Rendered Readme</h1>');
     expect(body).toContain("<title>Rendered Readme</title>");
   });
 

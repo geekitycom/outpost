@@ -32,19 +32,21 @@ export interface ServeRequest {
  * nice-to-have).
  *
  * `roots` are the resolution roots threaded to the `.md`/`.opml` renderers so
- * they can pick up a domain's `_templates/*.eta` overrides.
+ * they can pick up a domain's `_templates/*.eta` overrides. `root` is the
+ * domain folder `filePath` was found in; Markdown wikilinks resolve within it.
  */
 export async function serveFile(
   filePath: string,
   config: EffectiveConfig,
   request: ServeRequest = {},
   roots: string[] = [],
+  root?: string,
 ): Promise<Response> {
   const ext = effectiveExtension(filePath, config);
 
   switch (ext) {
     case ".md":
-      return renderMarkdown(filePath, config, request, roots);
+      return renderMarkdown(filePath, config, request, roots, root);
     case ".opml":
       return renderOpml(filePath, config, request, roots);
     default:

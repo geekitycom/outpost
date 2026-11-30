@@ -123,7 +123,7 @@ describe("directory listing on", () => {
     put("vault.test/Notes/index.md", "# The index");
     put("vault.test/Notes/a.md");
     const body = await (await get("/Notes/")).text();
-    expect(body).toContain("<h1>The index</h1>");
+    expect(body).toContain('<h1 id="the-index">The index</h1>');
     expect(body).not.toContain('href="/Notes/a.md"');
   });
 

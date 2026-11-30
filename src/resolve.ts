@@ -4,7 +4,8 @@ import type { EffectiveConfig } from "./domainConfig.js";
 
 /** Outcome of resolving a URL path within a domain folder (§3.2). */
 export type ResolveResult =
-  | { kind: "file"; path: string }
+  /** `root` is the domain folder the file was found in. */
+  | { kind: "file"; path: string; root: string }
   | { kind: "redirect"; location: string }
   /**
    * A directory with no index file, in a domain with `directoryListing` on.
@@ -123,7 +124,7 @@ export function resolvePath(
     return { kind: "notFound" };
   }
 
-  return { kind: "file", path: candidate };
+  return { kind: "file", path: candidate, root: folderAbs };
 }
 
 /**
@@ -160,7 +161,7 @@ function resolveIndex(
     const candidate = join(dir, `${config.indexFilename}.${ext}`);
     const st = statOrNull(candidate);
     if (st?.isFile() && isInside(candidate, folderAbs)) {
-      return { kind: "file", path: candidate };
+      return { kind: "file", path: candidate, root: folderAbs };
     }
   }
   return { kind: "notFound" };

@@ -17,6 +17,11 @@
 <p class="help"><%= f.help %></p>
 </div>
 <% }) %>
+<div class="field">
+<input name="directoryListing" type="hidden" value="off">
+<label class="check"><input name="directoryListing" type="checkbox"<% if (it.directoryListing) { %> checked<% } %>> Show directory listings</label>
+<p class="help">List the files in a folder that has no index file, instead of showing 404.</p>
+</div>
 </fieldset>
 <fieldset>
 <legend>WebDAV</legend>

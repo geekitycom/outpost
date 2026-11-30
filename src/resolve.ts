@@ -1,11 +1,17 @@
 import { realpathSync, statSync, type Stats } from "node:fs";
 import { join, resolve as resolvePathAbs, sep } from "node:path";
-import type { Config } from "./config.js";
+import type { EffectiveConfig } from "./domainConfig.js";
 
 /** Outcome of resolving a URL path within a domain folder (§3.2). */
 export type ResolveResult =
   | { kind: "file"; path: string }
   | { kind: "redirect"; location: string }
+  /**
+   * A directory with no index file, in a domain with `directoryListing` on.
+   * `root` is the domain folder that owns it; `segments` are the decoded URL
+   * path segments from that folder to `dir`.
+   */
+  | { kind: "directory"; dir: string; root: string; segments: string[] }
   | { kind: "notFound" };
 
 /** Never serve a domain's config.json (§3.2). */
@@ -16,6 +22,20 @@ const NEVER_SERVE = "config.json";
  * `<indexFilename>.<ext>` that exists as a regular file is served (§3.2).
  */
 const INDEX_EXTENSIONS = ["html", "htm", "md", "opml", "txt", "js"];
+
+/**
+ * False for a path segment that is never served: hidden names (starting with
+ * `_` or `.`, which covers `.` and `..`) and `config.json`. The `config.json`
+ * check ignores case so a case-variant request (e.g. /Config.json) can't leak
+ * it on a case-insensitive filesystem.
+ */
+export function isServableName(name: string): boolean {
+  return (
+    !name.startsWith("_") &&
+    !name.startsWith(".") &&
+    name.toLowerCase() !== NEVER_SERVE
+  );
+}
 
 function statOrNull(path: string): Stats | null {
   try {
@@ -37,7 +57,7 @@ function statOrNull(path: string): Stats | null {
 export function resolvePath(
   domainFolder: string,
   rawPath: string,
-  config: Config,
+  config: EffectiveConfig,
 ): ResolveResult {
   const hasTrailingSlash = rawPath.endsWith("/");
 
@@ -57,13 +77,7 @@ export function resolvePath(
     if (seg === "" || seg.includes("/") || seg.includes("\\")) {
       return { kind: "notFound" };
     }
-    // Hidden segments (covers "." and ".." as well as dotfiles / underscore dirs).
-    if (seg.startsWith("_") || seg.startsWith(".")) {
-      return { kind: "notFound" };
-    }
-    // Case-insensitive so config.json can't be leaked via a case-variant
-    // request (e.g. /Config.json) on a case-insensitive filesystem.
-    if (seg.toLowerCase() === NEVER_SERVE) {
+    if (!isServableName(seg)) {
       return { kind: "notFound" };
     }
     segments.push(seg);
@@ -89,7 +103,15 @@ export function resolvePath(
       const location = "/" + [...segments, ""].join("/");
       return { kind: "redirect", location };
     }
-    return resolveIndex(candidate, folderAbs, config);
+    const index = resolveIndex(candidate, folderAbs, config);
+    if (
+      index.kind === "notFound" &&
+      config.directoryListing === true &&
+      isInside(candidate, folderAbs)
+    ) {
+      return { kind: "directory", dir: candidate, root: folderAbs, segments };
+    }
+    return index;
   }
 
   if (!st.isFile()) {
@@ -117,7 +139,7 @@ export function resolvePath(
 export function resolveInRoots(
   roots: string[],
   rawPath: string,
-  config: Config,
+  config: EffectiveConfig,
 ): ResolveResult {
   for (const root of roots) {
     const result = resolvePath(root, rawPath, config);
@@ -132,7 +154,7 @@ export function resolveInRoots(
 function resolveIndex(
   dir: string,
   folderAbs: string,
-  config: Config,
+  config: EffectiveConfig,
 ): ResolveResult {
   for (const ext of INDEX_EXTENSIONS) {
     const candidate = join(dir, `${config.indexFilename}.${ext}`);
@@ -150,7 +172,7 @@ function resolveIndex(
  * (e.g. macOS `/tmp` → `/private/tmp`) doesn't produce false negatives, while a
  * symlink pointing *out* of the folder is still rejected.
  */
-function isInside(path: string, folderAbs: string): boolean {
+export function isInside(path: string, folderAbs: string): boolean {
   let real: string;
   let folderReal: string;
   try {

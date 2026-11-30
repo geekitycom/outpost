@@ -1,0 +1,22 @@
+<% layout("layout", { title: it.title, stylesheet: "directory", bodyClass: "page-directory" }) %>
+<h1>Index of <code><%= it.path %></code></h1>
+<table>
+<thead>
+<tr><th>Name</th><th class="size">Size</th><th class="modified">Modified</th></tr>
+</thead>
+<tbody>
+<% if (it.parent) { %>
+<tr class="parent"><td colspan="3"><a href="<%= it.parent %>">../</a></td></tr>
+<% } %>
+<% it.entries.forEach(function (e) { %>
+<tr class="<%= e.isDirectory ? "dir" : "file" %>">
+<td class="name"><a href="<%= e.href %>"><%= e.name %><% if (e.isDirectory) { %>/<% } %></a></td>
+<td class="size"><%= e.sizeText %></td>
+<td class="modified"><time datetime="<%= e.modified %>"><%= e.modifiedText %></time></td>
+</tr>
+<% }) %>
+<% if (it.entries.length === 0) { %>
+<tr class="empty"><td colspan="3">This folder is empty.</td></tr>
+<% } %>
+</tbody>
+</table>

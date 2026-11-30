@@ -14,6 +14,7 @@ import {
 import { handleWebdav } from "./webdav.js";
 import { resolveInRoots } from "./resolve.js";
 import { serveFile } from "./serve.js";
+import { renderDirectory } from "./render/directory.js";
 import {
   loadTemplateSource,
   NOT_FOUND_FALLBACK,
@@ -109,6 +110,11 @@ export function createApp(config: Config): Hono {
           },
           roots,
         );
+        log(c.req.method, host, pathname, res.status);
+        return res;
+      }
+      case "directory": {
+        const res = renderDirectory(result.dir, result.root, result.segments, roots);
         log(c.req.method, host, pathname, res.status);
         return res;
       }

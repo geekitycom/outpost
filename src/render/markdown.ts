@@ -4,6 +4,7 @@ import { Marked, marked, type Tokens } from "marked";
 import type { EffectiveConfig } from "../domainConfig.js";
 import { splitFrontMatter } from "../frontMatter.js";
 import type { ServeRequest } from "../serve.js";
+import { convertWikilinks } from "./rawMarkdown.js";
 import { vaultFiles } from "../vault.js";
 import {
   resolveWikilink,
@@ -25,7 +26,8 @@ import {
  *
  * Content negotiation, mirroring `.opml`: when the request asks for raw
  * Markdown (`Accept: text/markdown`, or `?format=md` / `?format=markdown`), the
- * untouched source is returned as `text/markdown` instead of the rendered page.
+ * source is returned as `text/markdown` instead of the rendered page: untouched,
+ * or with wikilinks turned into Markdown links when `convertWikilinks` is on.
  *
  * `roots` are the resolution roots to search for a `_templates/markdown.eta`
  * override; the embedded fallback is used when none supply one. `root` is the
@@ -39,9 +41,20 @@ export async function renderMarkdown(
   root?: string,
 ): Promise<Response> {
   const source = await readFile(filePath, "utf8");
+  const vault: Vault | undefined =
+    root === undefined
+      ? undefined
+      : {
+          sourcePath: relative(root, filePath).split(sep).join("/"),
+          files: () => vaultFiles(root, config),
+        };
 
   if (wantsRawMarkdown(request)) {
-    return new Response(source, {
+    const body =
+      config.convertWikilinks === true
+        ? convertWikilinks(source, vaultResolver(vault), request.origin ?? "")
+        : source;
+    return new Response(body, {
       status: 200,
       headers: { "content-type": "text/markdown; charset=utf-8" },
     });
@@ -57,12 +70,7 @@ export async function renderMarkdown(
     template,
     roots,
     basename(filePath),
-    root === undefined
-      ? undefined
-      : {
-          sourcePath: relative(root, filePath).split(sep).join("/"),
-          files: () => vaultFiles(root, config),
-        },
+    vault,
   );
   return new Response(html, {
     status: 200,
@@ -134,17 +142,25 @@ export interface Vault {
 }
 
 /**
+ * Resolve a page's wikilink targets within `vault`, which lists its files
+ * only on the first call. Without a vault nothing resolves.
+ */
+function vaultResolver(vault: Vault | undefined): (target: string) => string | undefined {
+  let files: readonly string[] | undefined;
+  return (target) => {
+    files ??= vault?.files() ?? [];
+    return resolveWikilink(target, vault?.sourcePath ?? "", files);
+  };
+}
+
+/**
  * A Marked instance for one page: headings get unique ids, and wikilinks
  * render as links into `vault`. Per page because heading ids dedupe within it.
  * The vault's file list is read only when the page has a wikilink.
  */
 function pageMarked(vault: Vault | undefined): Marked {
   const usedIds = new Set<string>();
-  let files: readonly string[] | undefined;
-  const resolve = (target: string) => {
-    files ??= vault?.files() ?? [];
-    return resolveWikilink(target, vault?.sourcePath ?? "", files);
-  };
+  const resolve = vaultResolver(vault);
 
   return new Marked({
     renderer: {

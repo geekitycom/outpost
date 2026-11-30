@@ -244,7 +244,8 @@ td.size, td.modified { color: #59636e; white-space: nowrap; }
  * Slots, all escaped: `host`, `action`, `filePath`, `fileExists`,
  * `minPasswordLength`, optional `notice`/`error`, `fields` (each with `key`,
  * `label`, `help`, `value`, `placeholder`), `directoryListing` (the checkbox
- * state), `defaultVisibility` (`public` or `private`), and `webdav` (`enabled`,
+ * state), `defaultVisibility` (`public` or `private`), `convertWikilinks` (the
+ * checkbox state), and `webdav` (`enabled`,
  * `path`, `placeholder`, `readOnly`, and `url` when WebDAV is on). The styled version ships as
  * `domains.example/default/_templates/admin.eta`.
  */
@@ -298,6 +299,9 @@ label.check { font-weight: normal; }
 <option value="private"<% if (it.defaultVisibility === "private") { %> selected<% } %>>Private</option>
 </select>
 <p class="help">Applies to notes whose front matter sets neither public nor private.</p>
+<input name="convertWikilinks" type="hidden" value="off">
+<label class="check"><input name="convertWikilinks" type="checkbox"<% if (it.convertWikilinks) { %> checked<% } %>> Convert wikilinks to Markdown links in raw Markdown</label>
+<p class="help">When a note is fetched as Markdown, rewrite its [[wikilinks]] as standard links with full URLs, for other Markdown readers.</p>
 </fieldset>
 <fieldset>
 <legend>WebDAV</legend>

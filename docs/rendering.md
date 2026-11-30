@@ -24,7 +24,9 @@ precedence over `defaultType` for a file with no extension. See
 A rendered file can also be served as its source:
 
 - For `.md`, send `Accept: text/markdown`, or add `?format=md` or
-  `?format=markdown`. Outpost returns the Markdown as `text/markdown`.
+  `?format=markdown`. Outpost returns the Markdown as `text/markdown`. With
+  `convertWikilinks` on, wikilinks in it become standard links; see
+  [Raw Markdown output](wikilinks.md#raw-markdown-output).
 - For `.opml`, send `Accept: text/x-opml`, or add `?format=opml`. Outpost
   returns the OPML XML as `text/x-opml`.
 

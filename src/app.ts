@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { Hono } from "hono";
 import type { Context } from "hono";
 import type { Config } from "./config.js";
-import { normalizeHost, domainSearchRoots, hostFolder } from "./domains.js";
+import { normalizeHost, domainSearchRoots, hostFolder, requestOrigin } from "./domains.js";
 import { handleAdmin } from "./admin.js";
 import {
   effectiveConfig,
@@ -107,6 +107,7 @@ export function createApp(config: Config): Hono {
           {
             accept: c.req.header("accept"),
             format: url.searchParams.get("format") ?? undefined,
+            origin: requestOrigin(url, (name) => c.req.header(name), config.trustForwardedHeaders),
           },
           roots,
           result.root,

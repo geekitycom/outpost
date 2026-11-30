@@ -6,6 +6,7 @@ changes these settings:
 - `siteTitle`, `indexFilename`, `defaultType`, and `defaultExtension`.
 - [`directoryListing`](domains.md#directory-listings).
 - [`defaultVisibility`](visibility.md#set-the-default).
+- [`convertWikilinks`](wikilinks.md#raw-markdown-output).
 - The [WebDAV](webdav.md) settings.
 - The admin password.
 
@@ -65,8 +66,8 @@ at that path is hidden.
 - It keeps the other keys in that file.
 - An empty field removes its key, so the domain inherits the value. The field's
   placeholder shows the inherited value.
-- The directory listing and WebDAV checkboxes, and the default visibility
-  menu, write a key only when the value differs from what the host inherits,
+- The directory listing, wikilink, and WebDAV checkboxes, and the default
+  visibility menu, write a key only when the value differs from what the host inherits,
   or when the host's file already sets the key.
 - A new password is saved as `passwordHash`. The page removes any plaintext
   `password` from that file.

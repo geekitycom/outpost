@@ -2,9 +2,10 @@
 
 Outpost renders Obsidian-style `[[wikilinks]]` in Markdown pages, so a vault
 synced into a domain folder (for example over WebDAV) publishes with working
-links. This is always on. `[[` has no other meaning in Markdown, and the raw
-source (`?format=md`) is served unchanged. Wikilinks inside code spans and
-fenced code blocks stay literal.
+links. This is always on. `[[` has no other meaning in Markdown. The raw
+source (`?format=md`) is served unchanged unless you turn on
+[raw Markdown conversion](#raw-markdown-output). Wikilinks inside code spans
+and fenced code blocks stay literal.
 
 ## Syntax
 
@@ -81,6 +82,45 @@ heading with that text.
 Obsidian matches headings by their text with formatting removed. Outpost's
 `id` approximates this. Two headings that differ only in punctuation get the
 `id`s `x` and `x-1`, and a link to either one opens the first.
+
+## Raw Markdown output
+
+Other Markdown tools do not understand wikilinks. A reader such as
+[mdbrowse](https://md.geekity.com) fetches a note's raw Markdown and follows
+standard Markdown links. To give such tools working links, set
+`"convertWikilinks": true` in `config.json`, or select **Convert wikilinks to
+Markdown links in raw Markdown** on the [admin page](admin.md). The key
+[merges down the cascade](configuration.md#how-settings-merge). The default is
+`false`.
+
+With the setting on, the raw Markdown response (`?format=md`,
+`?format=markdown`, or `Accept: text/markdown`) has each wikilink replaced.
+Every other byte of the file is unchanged, including front matter, code spans,
+code blocks, and line endings. The `Content-Type` is still `text/markdown`.
+
+| You write | The raw Markdown has |
+|-----------|----------------------|
+| `[[Note]]` | `[Note](https://notes.example.com/Note.md)` |
+| `[[Note\|text]]` | `[text](https://notes.example.com/Note.md)` |
+| `[[Note#My Heading]]` | `[Note \> My Heading](https://notes.example.com/Note.md#my-heading)` |
+| `[[#Headings]]` | `[Headings](#headings)` |
+| `![[cat.png\|A cat\|300]]` | `![A cat](https://notes.example.com/cat.png)` |
+| `![[Note]]` | `[Note](https://notes.example.com/Note.md)` |
+| `[[Missing]]`, or a link to a private note | `Missing` |
+
+- The link text is the text the HTML page shows. Outpost puts a backslash
+  before `\`, `` ` ``, `*`, `_`, `[`, `]`, `<`, `>`, and `|` in it, so the text
+  cannot start other Markdown syntax.
+- The URL is absolute. It is the same path and `#` fragment the HTML page
+  links to, after the site's origin. Outpost also encodes `(` and `)` as `%28`
+  and `%29`, so they cannot end the link early.
+- The origin is the scheme and the `Host` header of the request. If
+  `TRUST_FORWARDED_HEADERS` is on, `X-Forwarded-Proto` sets the scheme, and
+  `X-Forwarded-Host` is used when `Host` is missing. Behind Caddy, the URLs use
+  `https`.
+- An image embed loses its size. Markdown has no syntax for it.
+- A wikilink that resolves to no file, or to a [private note](visibility.md),
+  becomes its text with no link.
 
 ## Not supported
 

@@ -2,9 +2,10 @@
  * Serve a `.base` file: run it over the vault it was found in, then render
  * the views as an HTML page or, on request, as raw Markdown tables.
  *
- * Embedding a base in a note (`![[x.base]]`) is one call away:
- * `baseHtml(queryBase(source, root, config, embeddingNote), root, config)`
- * renders the views as an HTML fragment with `this` set to the embedding note.
+ * Embedding a base in a note (`![[x.base]]`) needs no new engine: with
+ * `const { result, vault } = queryBase(source, root, config, embeddingNote)`,
+ * `baseHtml(result, vault)` is the views as an HTML fragment, with `this` set
+ * to the embedding note (from `readNote`), as Obsidian sets it.
  */
 import { readFile } from "node:fs/promises";
 import { basename, extname, relative, sep } from "node:path";
@@ -19,7 +20,7 @@ import { readNote, vaultNotes, type Note } from "./notes.js";
 import { runBase, type BaseResult, type ViewResult } from "./query.js";
 
 /** What a rendered base links into: the vault's notes and files. */
-interface Vault {
+export interface Vault {
   resolve: (target: string, from: Note) => Note | undefined;
 }
 

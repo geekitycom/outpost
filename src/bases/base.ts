@@ -46,7 +46,7 @@ export class BaseSyntaxError extends Error {}
  */
 export function parseBase(source: string): Base {
   const doc = parseDocument(source);
-  if (doc.errors.length > 0) throw new BaseSyntaxError(doc.errors[0]!.message);
+  if (doc.errors.length > 0) throw new BaseSyntaxError(doc.errors[0]!.message.split("\n")[0]!.replace(/:$/, ""));
   const data: unknown = doc.toJS() ?? {};
   if (!isRecord(data)) throw new BaseSyntaxError("A base must be a YAML mapping");
 

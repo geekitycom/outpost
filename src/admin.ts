@@ -17,6 +17,7 @@ import {
   type DomainConfig,
   type WebdavConfig,
 } from "./domainConfig.js";
+import type { Visibility } from "./frontMatter.js";
 import {
   ADMIN_FALLBACK,
   loadTemplateSource,
@@ -60,13 +61,14 @@ interface WebdavForm {
 }
 
 /**
- * `webdav` and `directoryListing` are undefined when the form lacks that
- * section (an older template).
+ * `webdav`, `directoryListing`, and `defaultVisibility` are undefined when the
+ * form lacks that field (an older template).
  */
 interface Submitted {
   values: Values;
   webdav: WebdavForm | undefined;
   directoryListing: boolean | undefined;
+  defaultVisibility: Visibility | undefined;
 }
 type FormResult =
   | (Submitted & { ok: true; password: string | undefined })
@@ -131,6 +133,7 @@ export async function handleAdmin(
         form.password === undefined ? undefined : await hashPassword(form.password),
       webdav: form.webdav && webdavToWrite(form.webdav, layers),
       directoryListing: directoryListingToWrite(form.directoryListing, layers),
+      defaultVisibility: defaultVisibilityToWrite(form.defaultVisibility, layers),
     });
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
@@ -175,6 +178,17 @@ function directoryListingToWrite(
     checked === (inherited.directoryListing ?? false)
     ? undefined
     : checked;
+}
+
+/** The host's `defaultVisibility` after a save, by the same rule as {@link webdavToWrite}. */
+function defaultVisibilityToWrite(
+  selected: Visibility | undefined,
+  { own, inherited }: Layers,
+): Visibility | undefined {
+  return own.defaultVisibility === undefined &&
+    selected === (inherited.defaultVisibility ?? "public")
+    ? undefined
+    : selected;
 }
 
 /** True when the submitted settings would turn WebDAV on over the admin page. */
@@ -225,15 +239,22 @@ function parseForm(body: Record<string, unknown>): FormResult {
   // field is absent only when the template has no such checkbox.
   const directoryListing =
     typeof body.directoryListing === "string" ? body.directoryListing === "on" : undefined;
+  const visibility = body.defaultVisibility;
+  const defaultVisibility =
+    visibility === "public" || visibility === "private" ? visibility : undefined;
 
   const fail = (error: string): FormResult => ({
     ok: false,
     values,
     webdav,
     directoryListing,
+    defaultVisibility,
     error,
   });
   if (missing.length > 0) return fail(`Missing form fields: ${missing.join(", ")}.`);
+  if (visibility !== undefined && defaultVisibility === undefined) {
+    return fail("Default visibility must be public or private.");
+  }
   for (const key of CONTENT_KEYS) {
     if (hasControlChars(values[key])) {
       return fail(`${FIELDS[key].label} contains control characters.`);
@@ -253,13 +274,13 @@ function parseForm(body: Record<string, unknown>): FormResult {
   const password = typeof body.newPassword === "string" ? body.newPassword : "";
   const confirm = typeof body.confirmPassword === "string" ? body.confirmPassword : "";
   if (password === "" && confirm === "") {
-    return { ok: true, values, webdav, directoryListing, password: undefined };
+    return { ok: true, values, webdav, directoryListing, defaultVisibility, password: undefined };
   }
   if (password !== confirm) return fail("The new passwords do not match.");
   if (password.length < MIN_PASSWORD_LENGTH) {
     return fail(`The new password must be at least ${MIN_PASSWORD_LENGTH} characters.`);
   }
-  return { ok: true, values, webdav, directoryListing, password };
+  return { ok: true, values, webdav, directoryListing, defaultVisibility, password };
 }
 
 /** The site's origin as the browser sees it, for showing the WebDAV URL. */
@@ -314,6 +335,7 @@ function renderForm(
       placeholder: inherited[key] ?? fallback[key] ?? "",
     })),
     directoryListing: state.directoryListing ?? merged.directoryListing === true,
+    defaultVisibility: state.defaultVisibility ?? merged.defaultVisibility ?? "public",
     webdav: {
       enabled: state.webdav?.enabled ?? merged.webdav?.enabled === true,
       path: state.webdav?.path ?? own.webdav?.path ?? "",

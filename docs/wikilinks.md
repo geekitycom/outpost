@@ -32,7 +32,8 @@ Images are files ending in `.png`, `.jpg`, `.jpeg`, `.gif`, `.webp`, `.svg`,
 A link renders as `<a class="wikilink">` whose `href` is the file's path on the
 site, with the `.md` extension kept. A target that matches no file renders as
 `<span class="wikilink unresolved">` with the same text, so a missing note
-never becomes a link to a 404 page.
+never becomes a link to a 404 page. A [private note](visibility.md) is not a
+target, so a link to it also renders as unresolved.
 
 ## Which file a link opens
 

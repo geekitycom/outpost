@@ -1,5 +1,6 @@
 import mime from "mime-types";
 import { extname } from "node:path";
+import type { EffectiveConfig } from "./domainConfig.js";
 
 /**
  * Derive a Content-Type for a file from its extension via `mime-types`.
@@ -30,4 +31,19 @@ export function contentTypeForExtension(
   if (ext === "") return defaultType;
   const type = mime.contentType(ext);
   return type === false ? defaultType : type;
+}
+
+/**
+ * The extension used for dispatch/MIME. Normally the file's own extension; but
+ * when the file has none and the domain sets `defaultExtension` (§4), it is
+ * treated as if it carried `.<defaultExtension>` (so e.g. an extension-less file
+ * renders as Markdown/OPML). Precedence: a real extension always wins;
+ * `defaultExtension` only applies to genuinely extension-less files.
+ */
+export function effectiveExtension(filePath: string, config: EffectiveConfig): string {
+  const ext = extname(filePath).toLowerCase();
+  if (ext === "" && config.defaultExtension) {
+    return `.${config.defaultExtension}`;
+  }
+  return ext;
 }

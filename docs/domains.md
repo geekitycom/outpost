@@ -93,8 +93,9 @@ in a later folder of the cascade. At `/`, that is usually the welcome page.
   merge folders from other cascade folders, and it does not fall through to a
   later folder's index.
 - The listing leaves out names that start with `.` or `_`, `config.json`,
-  anything that is not a regular file or folder, and symlinks that point
-  outside the domain folder. Folders come first, then files, sorted by name.
+  anything that is not a regular file or folder, symlinks that point outside
+  the domain folder, and [private notes](visibility.md). Folders come first,
+  then files, sorted by name.
 - A folder with an index file still serves the index.
 - The trailing-slash redirect, the hidden-segment rule, and the containment
   rule still apply. `/_x/` and `/.x/` still return 404.

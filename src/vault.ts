@@ -1,6 +1,8 @@
 import { readdirSync, realpathSync, statSync } from "node:fs";
 import { join } from "node:path";
+import type { EffectiveConfig } from "./domainConfig.js";
 import { isInside, isServableName } from "./resolve.js";
+import { isPrivateNote } from "./visibility.js";
 
 /**
  * How long a domain folder's file list is reused. Short enough that a note
@@ -14,16 +16,18 @@ const cache = new Map<string, { expires: number; files: readonly string[] }>();
 /**
  * Every file the site would serve under the domain folder `root`, as
  * root-relative POSIX paths. Applies the resolver's rules: hidden (`.`/`_`)
- * names and `config.json` are skipped, and a symlink counts only when its real
- * path stays inside `root`. Cached per root for {@link TTL_MS}.
+ * names, `config.json`, and private notes are skipped, and a symlink counts
+ * only when its real path stays inside `root`. Cached per root and visibility
+ * settings for {@link TTL_MS}.
  */
-export function vaultFiles(root: string): readonly string[] {
+export function vaultFiles(root: string, config: EffectiveConfig): readonly string[] {
   const now = Date.now();
-  const hit = cache.get(root);
+  const key = [root, config.defaultVisibility, config.defaultExtension].join("\0");
+  const hit = cache.get(key);
   if (hit && hit.expires > now) return hit.files;
   const files: string[] = [];
-  walk(root, root, "", files, new Set());
-  cache.set(root, { expires: now + TTL_MS, files });
+  walk(root, root, "", files, new Set(), config);
+  cache.set(key, { expires: now + TTL_MS, files });
   return files;
 }
 
@@ -33,6 +37,7 @@ function walk(
   prefix: string,
   out: string[],
   seen: Set<string>,
+  config: EffectiveConfig,
 ): void {
   let entries;
   try {
@@ -60,7 +65,7 @@ function walk(
         continue;
       }
     }
-    if (isDir) walk(root, full, `${rel}/`, out, seen);
-    else if (isFile) out.push(rel);
+    if (isDir) walk(root, full, `${rel}/`, out, seen, config);
+    else if (isFile && !isPrivateNote(full, config)) out.push(rel);
   }
 }

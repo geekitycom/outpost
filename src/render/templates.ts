@@ -244,8 +244,8 @@ td.size, td.modified { color: #59636e; white-space: nowrap; }
  * Slots, all escaped: `host`, `action`, `filePath`, `fileExists`,
  * `minPasswordLength`, optional `notice`/`error`, `fields` (each with `key`,
  * `label`, `help`, `value`, `placeholder`), `directoryListing` (the checkbox
- * state), and `webdav` (`enabled`, `path`,
- * `placeholder`, `readOnly`, and `url` when WebDAV is on). The styled version ships as
+ * state), `defaultVisibility` (`public` or `private`), and `webdav` (`enabled`,
+ * `path`, `placeholder`, `readOnly`, and `url` when WebDAV is on). The styled version ships as
  * `domains.example/default/_templates/admin.eta`.
  */
 export const ADMIN_FALLBACK = `<!doctype html>
@@ -264,7 +264,7 @@ body {
   padding: 2rem 1rem;
 }
 label { display: block; font-weight: 600; margin-top: 1rem; }
-input { width: 100%; font: inherit; box-sizing: border-box; }
+input, select { width: 100%; font: inherit; box-sizing: border-box; }
 input[type="checkbox"] { width: auto; }
 label.check { font-weight: normal; }
 .help, .hint { color: #59636e; font-size: 0.9em; margin: 0.25rem 0; }
@@ -292,6 +292,12 @@ label.check { font-weight: normal; }
 <input name="directoryListing" type="hidden" value="off">
 <label class="check"><input name="directoryListing" type="checkbox"<% if (it.directoryListing) { %> checked<% } %>> Show directory listings</label>
 <p class="help">List the files in a folder that has no index file, instead of showing 404.</p>
+<label for="defaultVisibility">Default visibility for Markdown notes</label>
+<select id="defaultVisibility" name="defaultVisibility">
+<option value="public"<% if (it.defaultVisibility === "public") { %> selected<% } %>>Public</option>
+<option value="private"<% if (it.defaultVisibility === "private") { %> selected<% } %>>Private</option>
+</select>
+<p class="help">Applies to notes whose front matter sets neither public nor private.</p>
 </fieldset>
 <fieldset>
 <legend>WebDAV</legend>

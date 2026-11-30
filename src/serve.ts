@@ -1,8 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { statSync } from "node:fs";
-import { extname } from "node:path";
 import type { EffectiveConfig } from "./domainConfig.js";
-import { contentTypeForExtension } from "./mime.js";
+import { contentTypeForExtension, effectiveExtension } from "./mime.js";
 import { renderMarkdown } from "./render/markdown.js";
 import { renderOpml } from "./render/opml.js";
 
@@ -52,21 +51,6 @@ export async function serveFile(
     default:
       return serveStatic(filePath, config, ext);
   }
-}
-
-/**
- * The extension used for dispatch/MIME. Normally the file's own extension; but
- * when the file has none and the domain sets `defaultExtension` (§4), it is
- * treated as if it carried `.<defaultExtension>` (so e.g. an extension-less file
- * renders as Markdown/OPML). Precedence: a real extension always wins;
- * `defaultExtension` only applies to genuinely extension-less files.
- */
-function effectiveExtension(filePath: string, config: EffectiveConfig): string {
-  const ext = extname(filePath).toLowerCase();
-  if (ext === "" && config.defaultExtension) {
-    return `.${config.defaultExtension}`;
-  }
-  return ext;
 }
 
 /**

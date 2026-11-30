@@ -1,6 +1,8 @@
 import { readdirSync, statSync, type Stats } from "node:fs";
 import { join } from "node:path";
+import type { EffectiveConfig } from "../domainConfig.js";
 import { isInside, isServableName } from "../resolve.js";
+import { isPrivateNote } from "../visibility.js";
 import {
   DIRECTORY_FALLBACK,
   loadTemplateSource,
@@ -33,8 +35,9 @@ export function renderDirectory(
   root: string,
   segments: string[],
   roots: string[],
+  config: EffectiveConfig,
 ): Response {
-  const entries = listEntries(dir, root, segments);
+  const entries = listEntries(dir, root, segments, config);
   const path = `/${segments.map((s) => `${s}/`).join("")}`;
   const parent =
     segments.length === 0 ? undefined : hrefFor(segments.slice(0, -1), true);
@@ -48,13 +51,15 @@ export function renderDirectory(
 
 /**
  * The entries a visitor could open: names the resolver serves, that are
- * regular files or directories, and whose real path stays inside `root`.
+ * regular files or directories, whose real path stays inside `root`, and
+ * that are not private notes.
  * Directories first, then files, each by name ignoring case.
  */
 function listEntries(
   dir: string,
   root: string,
   segments: string[],
+  config: EffectiveConfig,
 ): DirectoryEntry[] {
   const entries: DirectoryEntry[] = [];
   for (const name of readdirSync(dir)) {
@@ -68,6 +73,7 @@ function listEntries(
     }
     const isDirectory = st.isDirectory();
     if (!(isDirectory || st.isFile()) || !isInside(full, root)) continue;
+    if (!isDirectory && isPrivateNote(full, config)) continue;
     entries.push({
       name,
       href: hrefFor([...segments, name], isDirectory),

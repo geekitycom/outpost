@@ -326,8 +326,10 @@ docker compose up -d --build
 ```
 
 To run the **published image** instead of building locally, paste this stack
-into Dockge (it pulls `ghcr.io/geekitycom/outpost`, published by
-`pnpm docker:build-push`). The image already defaults `HOST=0.0.0.0`,
+into Dockge (it pulls `ghcr.io/geekitycom/outpost`). Each release that
+release-please cuts publishes a multi-platform (`linux/amd64`, `linux/arm64`)
+image tagged `X.Y.Z`, `X.Y`, `X`, and `latest`. `pnpm docker:build-push` still
+builds and pushes one by hand. The image already defaults `HOST=0.0.0.0`,
 `OUTPOST_DOMAINS_DIR=/domains`, and `TRUST_FORWARDED_HEADERS=on`, so all you
 need is the port and your host content dir mounted at `/domains`:
 

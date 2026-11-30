@@ -1,7 +1,7 @@
 # Rendering and templates
 
-Outpost serves most files as they are. It renders Markdown and OPML files into
-HTML pages on the server. This page lists how each file type is served, how to
+Outpost serves most files as they are. It renders Markdown, OPML, and Obsidian
+Bases files into HTML pages on the server. This page lists how each file type is served, how to
 get the raw source of a rendered file, and how to change the page templates.
 
 ## File types
@@ -10,6 +10,7 @@ get the raw source of a rendered file, and how to change the page templates.
 |-----------|----------|
 | `.md` | Rendered to HTML in a template, as `text/html`. The page title and description come from the note; see [Page metadata](#page-metadata). The page links to its source with `<link rel="alternate" type="text/markdown">`. Obsidian `[[wikilinks]]` become links; see [Obsidian wikilinks](wikilinks.md). Other Obsidian syntax, such as `%%comments%%`, is handled too; see [Obsidian syntax](obsidian-syntax.md). YAML front matter is not rendered, and it can make the note private; see [Front matter and private notes](visibility.md). |
 | `.opml` | Rendered as a collapsible outline, as `text/html`. Each headline's `text` is rendered as inline Markdown, so links, `## ` headings, and raw HTML pass through. The attributes `flBulletedSubs` and `flNumberedSubs` mark a headline's children with bullets or numbers. `collapse="true"` starts a headline collapsed. The page title is the OPML `<head><title>`, then `siteTitle`, then the file name. The page links to its source with `<link rel="alternate" type="text/x-opml">`. Malformed OPML returns a plain-text 500. |
+| `.base` | An [Obsidian base](bases.md), rendered as one table per view, as `text/html`. The rows are the public notes of the vault. The page title is `siteTitle`, and without that, the file name. The page links to a Markdown version with `<link rel="alternate" type="text/markdown">`. A malformed base returns a 500 error page. Outpost never serves the base's YAML. |
 | `.html`, `.htm` | Served as they are, as `text/html`. |
 | `.js` | Served as a static file, as `text/javascript`. Outpost never runs it. |
 | Images and other files | Served as they are, with a MIME type from the extension. |
@@ -65,6 +66,10 @@ A rendered file can also be served as its source:
   see [Raw Markdown output](obsidian-syntax.md#raw-markdown-output).
 - For `.opml`, send `Accept: text/x-opml`, or add `?format=opml`. Outpost
   returns the OPML XML as `text/x-opml`.
+- For `.base`, send `Accept: text/markdown`, or add `?format=md` or
+  `?format=markdown`. Outpost returns the views as Markdown tables, as
+  `text/markdown`, not the YAML source. See
+  [Raw Markdown output](bases.md#raw-markdown-output).
 
 ```sh
 curl 'https://example.com/notes/today.md?format=md'
@@ -74,7 +79,7 @@ curl 'https://example.com/notes/today.md?format=md'
 
 All rendered pages share one Eta layout, `_templates/layout.eta`. The layout
 links `/css/base.css` and one stylesheet for the page type: `markdown.css`,
-`opml.css`, `404.css`, `directory.css`, or `admin.css`. It also links the
+`opml.css`, `bases.css`, `404.css`, `directory.css`, or `admin.css`. It also links the
 standard icon set: `favicon.ico`, `favicon-16x16.png`, `favicon-32x32.png`,
 `apple-touch-icon.png`, and `site.webmanifest`, which names the
 `android-chrome-*.png` icons.
@@ -92,8 +97,8 @@ another host.
   `Cache-Control: public, max-age=3600` and a `Last-Modified` header. This
   covers CSS, icons, images, and JavaScript.
 - HTML is sent without a cache header, so an edit shows on the next request.
-  This covers static `.html` files, rendered Markdown and OPML pages, and
-  directory listings.
+  This covers static `.html` files, rendered Markdown, OPML, and Bases pages,
+  and directory listings.
 
 ## Templates
 
@@ -105,6 +110,7 @@ domains/example.com/_templates/
 ├── layout.eta        # the shared page shell
 ├── markdown.eta      # wraps rendered Markdown
 ├── opml.eta          # wraps rendered OPML outlines
+├── base.eta          # wraps rendered Obsidian Bases views
 ├── 404.eta           # the not-found page
 ├── directory.eta     # a folder's listing, when directoryListing is on
 └── admin.eta         # the admin page
@@ -129,6 +135,7 @@ for HTML. `<%~ it.x %>` writes HTML that is already built, without escaping.
 |----------|------|
 | `markdown.eta` | `title`, `body`, `markdownHref`, and the optional `description`, `image`, and `url`; see [Page metadata](#page-metadata) |
 | `opml.eta` | `title`, `header`, `meta`, `body` |
+| `base.eta` | `title`, `markdownHref`, `body` |
 | `404.eta` | `path`, which is optional |
 | `directory.eta` | `title`, `path`, `entries`, and `parent`, an optional link to the parent folder |
 | `admin.eta` | The settings form data |

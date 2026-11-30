@@ -34,6 +34,8 @@ What you get:
   Obsidian.
 - `%%Comments%%` stay private. The site never shows them, in HTML or in raw
   Markdown.
+- Obsidian Bases (`.base` files) render as tables of your notes. An
+  `index.base` can be the home page or a folder's index.
 - A folder without an `index.md` shows a list of its notes and subfolders.
 - The `.obsidian/` folder and every other name that starts with `.` or `_` stay
   private. The public site never serves them.
@@ -116,6 +118,8 @@ value with `pnpm hash-password`, or with
   Outpost picks the target note.
 - [Obsidian syntax](docs/obsidian-syntax.md): comments and the other syntax
   Obsidian adds to Markdown.
+- [Obsidian Bases](docs/bases.md): `.base` files as pages, `index.base`,
+  supported views and functions, and limits.
 - [Front matter and private notes](docs/visibility.md): how front matter is
   handled and how to keep notes off the public site.
 - [Configuration](docs/configuration.md): every environment variable and every

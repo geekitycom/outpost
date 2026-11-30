@@ -27,7 +27,7 @@ const NEVER_SERVE = "config.json";
  * Extensions tried, in order, when looking for a directory index file. The first
  * `<indexFilename>.<ext>` that exists as a regular file is served (§3.2).
  */
-const INDEX_EXTENSIONS = ["html", "htm", "md", "opml", "txt", "js"];
+const INDEX_EXTENSIONS = ["html", "htm", "md", "opml", "base", "txt", "js"];
 
 /**
  * False for a path segment that is never served: hidden names (starting with

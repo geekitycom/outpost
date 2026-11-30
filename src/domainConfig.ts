@@ -26,6 +26,8 @@ export interface DomainConfig {
   defaultExtension?: string;
   /** Fallback page title for the Markdown/OPML wrappers when the document has none. */
   siteTitle?: string;
+  /** List a directory that has no index file instead of returning 404. */
+  directoryListing?: boolean;
   /** The optional admin page, merged down the cascade field by field. */
   admin?: AdminConfig;
   /** The optional WebDAV endpoint, merged down the cascade field by field. */
@@ -87,11 +89,12 @@ export type ContentKey = (typeof CONTENT_KEYS)[number];
 /**
  * The global {@link Config} overlaid with a request's per-domain overrides.
  * It IS a `Config` (so it threads through `resolve`/`serve` unchanged) plus the
- * two domain-only fields the renderers/dispatch consult.
+ * domain-only fields the resolver, renderers, and dispatch consult.
  */
 export interface EffectiveConfig extends Config {
   defaultExtension?: string;
   siteTitle?: string;
+  directoryListing?: boolean;
 }
 
 /** The domain config file name; never served to clients (§3.2). */
@@ -148,6 +151,10 @@ export function loadDomainConfig(domainFolder: string): DomainConfig {
 
   const siteTitle = readString(obj.siteTitle);
   if (siteTitle !== undefined) config.siteTitle = siteTitle;
+
+  if (typeof obj.directoryListing === "boolean") {
+    config.directoryListing = obj.directoryListing;
+  }
 
   const admin = readAdmin(obj.admin);
   if (admin !== undefined) config.admin = admin;
@@ -302,7 +309,8 @@ function resolveAuth(admin: AdminConfig): BasicAuthPolicy | undefined {
  * `passwordHash` sets `admin.passwordHash` and removes any plaintext
  * `admin.password`. `webdav` holds the host's own WebDAV keys: each one it
  * lacks is removed from the file's `webdav` block (other keys in the block
- * stay), and a block left empty is removed.
+ * stay), and a block left empty is removed. `directoryListing`, when given, sets
+ * that key; left out, the key is untouched.
  *
  * Throws, writing nothing, when the existing file is unreadable, invalid JSON,
  * or not an object. The write is atomic: a temp file in the same folder, then
@@ -311,7 +319,15 @@ function resolveAuth(admin: AdminConfig): BasicAuthPolicy | undefined {
 export function writeDomainSettings(
   domainFolder: string,
   values: Record<ContentKey, string>,
-  { passwordHash, webdav }: { passwordHash?: string; webdav?: WebdavConfig } = {},
+  {
+    passwordHash,
+    webdav,
+    directoryListing,
+  }: {
+    passwordHash?: string;
+    webdav?: WebdavConfig;
+    directoryListing?: boolean;
+  } = {},
 ): void {
   const file = join(domainFolder, CONFIG_FILENAME);
   mkdirSync(domainFolder, { recursive: true });
@@ -322,6 +338,7 @@ export function writeDomainSettings(
     if (values[key] === "") delete obj[key];
     else obj[key] = values[key];
   }
+  if (directoryListing !== undefined) obj.directoryListing = directoryListing;
   if (passwordHash !== undefined) {
     const admin = isPlainObject(obj.admin) ? obj.admin : {};
     admin.passwordHash = passwordHash;
@@ -408,6 +425,9 @@ export function effectiveConfig(
   }
   if (domain.siteTitle !== undefined) {
     eff.siteTitle = domain.siteTitle;
+  }
+  if (domain.directoryListing !== undefined) {
+    eff.directoryListing = domain.directoryListing;
   }
   return eff;
 }

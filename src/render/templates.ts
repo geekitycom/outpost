@@ -1,6 +1,6 @@
 /**
  * Page templating for the self-contained renderers (Markdown, OPML, the 404
- * page, and the admin page).
+ * page, directory listings, and the admin page).
  *
  * Templates are [Eta](https://eta.js.org) sources: `<%= it.x %>` HTML-escapes a
  * value, `<%~ it.x %>` emits it raw. The real, styled templates live as `.eta`
@@ -192,11 +192,59 @@ h1 { font-size: 4em; margin: 0; color: #59636e; }
 `;
 
 /**
+ * Emergency directory listing template used when no `_templates/directory.eta`
+ * is found in any root. Self-contained (inline CSS, no external assets, no
+ * scripts). Slots, all escaped: `title`, `path`, optional `parent` (the parent
+ * directory's href), and `entries` (each with `name`, `href`, `isDirectory`,
+ * `size`, `sizeText`, `modified`, `modifiedText`). The styled version ships as
+ * `domains.example/default/_templates/directory.eta`.
+ */
+export const DIRECTORY_FALLBACK = `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title><%= it.title %></title>
+<style>
+:root { color-scheme: light dark; }
+body {
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  line-height: 1.5;
+  max-width: 46rem;
+  margin: 0 auto;
+  padding: 2rem 1rem;
+}
+table { width: 100%; border-collapse: collapse; }
+th, td { text-align: left; padding: 0.25rem 0.5rem; }
+td.size, td.modified { color: #59636e; white-space: nowrap; }
+</style>
+</head>
+<body>
+<main>
+<h1>Index of <code><%= it.path %></code></h1>
+<table>
+<thead><tr><th>Name</th><th>Size</th><th>Modified</th></tr></thead>
+<tbody>
+<% if (it.parent) { %>
+<tr><td colspan="3"><a href="<%= it.parent %>">../</a></td></tr>
+<% } %>
+<% it.entries.forEach(function (e) { %>
+<tr><td><a href="<%= e.href %>"><%= e.name %><% if (e.isDirectory) { %>/<% } %></a></td><td class="size"><%= e.sizeText %></td><td class="modified"><time datetime="<%= e.modified %>"><%= e.modifiedText %></time></td></tr>
+<% }) %>
+</tbody>
+</table>
+</main>
+</body>
+</html>
+`;
+
+/**
  * Emergency admin page template used when no `_templates/admin.eta` is found
  * in any root. Self-contained (inline CSS, no external assets, no scripts).
  * Slots, all escaped: `host`, `action`, `filePath`, `fileExists`,
  * `minPasswordLength`, optional `notice`/`error`, `fields` (each with `key`,
- * `label`, `help`, `value`, `placeholder`), and `webdav` (`enabled`, `path`,
+ * `label`, `help`, `value`, `placeholder`), `directoryListing` (the checkbox
+ * state), and `webdav` (`enabled`, `path`,
  * `placeholder`, `readOnly`, and `url` when WebDAV is on). The styled version ships as
  * `domains.example/default/_templates/admin.eta`.
  */
@@ -241,6 +289,9 @@ label.check { font-weight: normal; }
 <input id="<%= f.key %>" name="<%= f.key %>" type="text" value="<%= f.value %>" placeholder="<%= f.placeholder %>">
 <p class="help"><%= f.help %></p>
 <% }) %>
+<input name="directoryListing" type="hidden" value="off">
+<label class="check"><input name="directoryListing" type="checkbox"<% if (it.directoryListing) { %> checked<% } %>> Show directory listings</label>
+<p class="help">List the files in a folder that has no index file, instead of showing 404.</p>
 </fieldset>
 <fieldset>
 <legend>WebDAV</legend>

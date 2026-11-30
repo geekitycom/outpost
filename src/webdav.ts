@@ -22,15 +22,20 @@ import {
   writeFileSync,
   type Stats,
 } from "node:fs";
-import { randomBytes, randomUUID } from "node:crypto";
-import { basename, dirname, join, sep } from "node:path";
+import { randomUUID } from "node:crypto";
+import { dirname, join, sep } from "node:path";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import type { ReadableStream as NodeReadableStream } from "node:stream/web";
 import type { Context } from "hono";
 import { XMLParser, XMLValidator } from "fast-xml-parser";
 import { checkBasicAuth } from "./auth.js";
-import { isUnderPath, type WebdavSettings } from "./domainConfig.js";
+import {
+  isTempName,
+  isUnderPath,
+  tempPathFor,
+  type WebdavSettings,
+} from "./domainConfig.js";
 import { normalizeHost } from "./domains.js";
 import { contentTypeFor } from "./mime.js";
 import { escapeHtml as escapeXml } from "./render/templates.js";
@@ -152,7 +157,7 @@ async function dispatch(c: Context, ctx: WebdavContext): Promise<Response> {
  * Map the part of a URL path below the mount to a file under `root`. Each
  * segment is percent-decoded on its own, so an encoded slash cannot add a
  * separator. A segment that is `.`, `..`, or holds a slash, backslash, or NUL
- * is invalid. Dot-files and the root `config.json` are hidden.
+ * is invalid. Names {@link isHiddenName} matches are hidden.
  */
 function mapPath(root: string, remainder: string): Mapping {
   const segments: string[] = [];
@@ -176,12 +181,13 @@ function mapPath(root: string, remainder: string): Mapping {
 }
 
 /**
- * Dot-files hold editor and temp files, including the admin page's
- * `.config.json.*.tmp`; the root `config.json` holds the password hash.
- * Case-insensitive, for case-insensitive filesystems.
+ * The root `config.json` holds the password hash (matched case-insensitively,
+ * for case-insensitive filesystems). Temp files are half-written PUTs and
+ * admin-page saves. Other dot-files, such as `.obsidian/`, are ordinary files
+ * here; the public site never serves them anyway.
  */
 function isHiddenName(name: string, atRoot: boolean): boolean {
-  return name.startsWith(".") || (atRoot && name.toLowerCase() === CONFIG_FILENAME);
+  return isTempName(name) || (atRoot && name.toLowerCase() === CONFIG_FILENAME);
 }
 
 /**
@@ -222,25 +228,39 @@ function allowedMethods(readOnly: boolean): string {
 
 /**
  * List a resource's properties. Every request gets the same live properties,
- * whatever its body asks for. `Depth: infinity` (or no Depth) is answered as
- * `Depth: 1`, so one request never walks a whole tree.
+ * whatever its body asks for. `Depth: infinity`, or no Depth, walks the whole
+ * tree: a syncing client that got less would take the missing files as
+ * deleted. Symlinks that leave the host folder are skipped, and a folder
+ * reached a second time (a symlink loop) is listed but not entered again.
  */
 function propfind({ c, ctx, target }: DavRequest): Response {
+  const depthHeader = c.req.header("depth")?.toLowerCase() ?? "infinity";
+  const depth =
+    depthHeader === "infinity" ? Infinity : depthHeader === "0" ? 0 : depthHeader === "1" ? 1 : NaN;
+  if (Number.isNaN(depth)) return status(400);
+
   const stats = statOrNull(target.file);
   // A host folder that does not exist yet is an empty collection.
   if (stats === null && target.segments.length > 0) return status(404);
 
   const responses = [describe(ctx, target.segments, stats)];
-  if (c.req.header("depth") !== "0" && (stats?.isDirectory() ?? false)) {
-    for (const name of readdirSync(target.file).sort()) {
-      const segments = [...target.segments, name];
-      const file = join(target.file, name);
-      if (isHiddenName(name, target.segments.length === 0)) continue;
+  const visited = new Set<string>();
+  const walk = (dir: string, segments: string[], remaining: number): void => {
+    const real = realpathSync(dir);
+    if (visited.has(real)) return;
+    visited.add(real);
+    for (const name of readdirSync(dir).sort()) {
+      if (isHiddenName(name, segments.length === 0)) continue;
+      const file = join(dir, name);
       if (!staysInside(ctx.root, file)) continue;
       const childStats = statOrNull(file);
-      if (childStats !== null) responses.push(describe(ctx, segments, childStats));
+      if (childStats === null) continue;
+      const childSegments = [...segments, name];
+      responses.push(describe(ctx, childSegments, childStats));
+      if (childStats.isDirectory() && remaining > 1) walk(file, childSegments, remaining - 1);
     }
-  }
+  };
+  if (depth > 0 && (stats?.isDirectory() ?? false)) walk(target.file, target.segments, depth);
   return multistatus(responses);
 }
 
@@ -277,7 +297,11 @@ function describe(
   return propstat(href(ctx, segments, collection), props.join(""));
 }
 
-/** Raw bytes; a collection answers with a short note instead of a listing. */
+/**
+ * Raw bytes; a collection answers with a short note instead of a listing.
+ * GET honours one byte range (see {@link parseRange}); HEAD ignores Range, as
+ * RFC 9110 defines ranges for GET only.
+ */
 function get({ c, target }: DavRequest): Response {
   const stats = statOrNull(target.file);
   if (stats === null) return status(404);
@@ -286,30 +310,72 @@ function get({ c, target }: DavRequest): Response {
       headers: { "Content-Type": "text/plain; charset=utf-8" },
     });
   }
-  const body =
-    c.req.method === "HEAD"
-      ? null
-      : (Readable.toWeb(createReadStream(target.file)) as ReadableStream);
-  return new Response(body, {
-    headers: {
-      "Content-Type": contentType(target.segments),
-      "Content-Length": String(stats.size),
-      "Last-Modified": stats.mtime.toUTCString(),
-      ETag: etag(stats),
-    },
-  });
+  const tag = etag(stats);
+  const lastModified = stats.mtime.toUTCString();
+  const headers: Record<string, string> = {
+    "Content-Type": contentType(target.segments),
+    "Accept-Ranges": "bytes",
+    "Last-Modified": lastModified,
+    ETag: tag,
+  };
+  if (c.req.method === "HEAD") {
+    return new Response(null, { headers: { ...headers, "Content-Length": String(stats.size) } });
+  }
+
+  const ifRange = c.req.header("if-range");
+  const fresh = ifRange === undefined || ifRange === tag || ifRange === lastModified;
+  const range = fresh ? parseRange(c.req.header("range"), stats.size) : "full";
+  if (range === "unsatisfiable") {
+    return status(416, { ...headers, "Content-Range": `bytes */${stats.size}` });
+  }
+  const stream = (slice?: { start: number; end: number }): ReadableStream =>
+    Readable.toWeb(createReadStream(target.file, slice)) as ReadableStream;
+  if (range === "full") {
+    headers["Content-Length"] = String(stats.size);
+    return new Response(stream(), { headers });
+  }
+  headers["Content-Length"] = String(range.end - range.start + 1);
+  headers["Content-Range"] = `bytes ${range.start}-${range.end}/${stats.size}`;
+  return new Response(stream(range), { status: 206, headers });
 }
 
-/** Write the body to a temp file beside the target, then rename it into place. */
+/**
+ * Read a `Range` header against a file of `size` bytes. One range
+ * (`bytes=a-b`, `bytes=a-`, or the suffix `bytes=-n`) gives inclusive offsets;
+ * one that starts past the end is unsatisfiable. A missing, malformed, or
+ * multi-range header gets the whole file.
+ */
+function parseRange(
+  header: string | undefined,
+  size: number,
+): { start: number; end: number } | "unsatisfiable" | "full" {
+  const match = /^bytes=(\d*)-(\d*)$/.exec(header?.trim() ?? "");
+  if (match === null) return "full";
+  const [first, last] = [match[1] ?? "", match[2] ?? ""];
+  if (first === "" && last === "") return "full";
+  if (first === "") {
+    const suffix = Number(last);
+    return suffix === 0 || size === 0
+      ? "unsatisfiable"
+      : { start: Math.max(0, size - suffix), end: size - 1 };
+  }
+  const start = Number(first);
+  const end = last === "" ? Infinity : Number(last);
+  if (end < start) return "full";
+  if (start >= size) return "unsatisfiable";
+  return { start, end: Math.min(end, size - 1) };
+}
+
+/**
+ * Write the body to a hidden temp file beside the target, then rename it into
+ * place. The response carries the new file's ETag, so a client need not stat.
+ */
 async function put({ c, target }: DavRequest): Promise<Response> {
   const existing = statOrNull(target.file);
   if (target.segments.length === 0 || existing?.isDirectory()) return status(405);
   if (!isDirectory(dirname(target.file))) return status(409);
 
-  const tmp = join(
-    dirname(target.file),
-    `.${basename(target.file)}.${randomBytes(6).toString("hex")}.tmp`,
-  );
+  const tmp = tempPathFor(target.file);
   const body = c.req.raw.body;
   try {
     await pipeline(
@@ -321,7 +387,7 @@ async function put({ c, target }: DavRequest): Promise<Response> {
     rmSync(tmp, { force: true });
     throw err;
   }
-  return status(existing === null ? 201 : 204);
+  return status(existing === null ? 201 : 204, { ETag: etag(statSync(target.file)) });
 }
 
 /** Delete a file, or a collection and everything in it. */
@@ -514,8 +580,14 @@ function contentType(segments: string[]): string {
   return contentTypeFor(segments.at(-1) ?? "", "application/octet-stream");
 }
 
+/**
+ * Inode, size, and mtime in microseconds. A PUT renames a new inode into
+ * place, so every PUT changes the tag even within one clock tick; an in-place
+ * edit changes it whenever the mtime moves by a microsecond.
+ */
 function etag(stats: Stats): string {
-  return `"${stats.size.toString(16)}-${Math.floor(stats.mtimeMs).toString(16)}"`;
+  const micros = Math.round(stats.mtimeMs * 1000);
+  return `"${[stats.ino, stats.size, micros].map((n) => n.toString(16)).join("-")}"`;
 }
 
 /** True when `path` is `prefix` or lies beneath it. */

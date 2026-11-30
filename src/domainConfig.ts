@@ -7,7 +7,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { randomBytes } from "node:crypto";
-import { join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import type { BasicAuthPolicy, Credential } from "./auth.js";
 import type { Config } from "./config.js";
 
@@ -338,10 +338,7 @@ export function writeDomainSettings(
     else obj.webdav = block;
   }
 
-  const tmp = join(
-    domainFolder,
-    `.${CONFIG_FILENAME}.${randomBytes(6).toString("hex")}.tmp`,
-  );
+  const tmp = tempPathFor(file);
   try {
     writeFileSync(tmp, `${JSON.stringify(obj, null, 2)}\n`, {
       mode: existing?.mode ?? 0o644,
@@ -351,6 +348,20 @@ export function writeDomainSettings(
     rmSync(tmp, { force: true });
     throw err;
   }
+}
+
+/**
+ * A fresh sibling of `file` to write before renaming it into place:
+ * `.<name>.<12 hex>.tmp`. WebDAV hides every name that {@link isTempName}
+ * matches, so clients never see a half-written file.
+ */
+export function tempPathFor(file: string): string {
+  return join(dirname(file), `.${basename(file)}.${randomBytes(6).toString("hex")}.tmp`);
+}
+
+/** True for a name {@link tempPathFor} makes. */
+export function isTempName(name: string): boolean {
+  return /^\..+\.[0-9a-f]{12}\.tmp$/.test(name);
 }
 
 /** Read `file` as a JSON object; `undefined` if absent, throws if malformed. */

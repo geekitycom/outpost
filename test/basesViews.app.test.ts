@@ -222,6 +222,36 @@ describe("list and cards in a base embed", () => {
   });
 });
 
+describe("default order", () => {
+  beforeEach(() => {
+    put("order/b/Apple.md", "---\nrank: 1\n---\n");
+    put("order/a/Banana.md", "---\nrank: 1\n---\n");
+    put("order/Note 10.md", "---\nrank: 2\n---\n");
+    put("order/Note 2.md", "---\nrank: 2\n---\n");
+    put("order/note 1.md", "---\nrank: 2\n---\n");
+  });
+  const names = (html: string) => [...html.matchAll(/<li><a [^>]*>([^<]*)<\/a>/g)].map((m) => m[1]);
+
+  it("orders an unsorted view by file name, A to Z, numbers by value, ignoring case and folder", async () => {
+    put("o.base", "filters: 'file.inFolder(\"order\")'\nviews:\n  - type: list\n    name: L\n");
+    expect(names(await section("/o.base", "L"))).toEqual(["Apple", "Banana", "note 1", "Note 2", "Note 10"]);
+    expect(await raw("/o.base")).toContain(
+      "- [Apple](http://vault.test/order/b/Apple.md)\n- [Banana](http://vault.test/order/a/Banana.md)\n",
+    );
+  });
+
+  it("breaks sort ties by file name, inside each group too", async () => {
+    put(
+      "o.base",
+      "filters: 'file.inFolder(\"order\")'\nviews:\n" +
+        "  - type: list\n    name: S\n    sort:\n      - property: rank\n        direction: DESC\n" +
+        "  - type: list\n    name: G\n    groupBy:\n      property: rank\n      direction: ASC\n",
+    );
+    expect(names(await section("/o.base", "S"))).toEqual(["note 1", "Note 2", "Note 10", "Apple", "Banana"]);
+    expect(names(await section("/o.base", "G"))).toEqual(["Apple", "Banana", "note 1", "Note 2", "Note 10"]);
+  });
+});
+
 describe("parseBase view options", () => {
   it("reads list and cards options and falls back to the defaults", () => {
     const views = parseBase(

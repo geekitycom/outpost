@@ -169,7 +169,8 @@ export function runBase(base: Base, input: QueryInput): BaseResult {
         const c = compareForSort(va[i]!, vb[i]!, key.descending);
         if (c !== 0) return c;
       }
-      return TEXT_ORDER.compare(a.path, b.path);
+      // As Obsidian orders rows with no sort, and breaks ties: by file name, A to Z.
+      return TEXT_ORDER.compare(a.name, b.name) || TEXT_ORDER.compare(a.path, b.path);
     });
     const limited = view.limit === undefined ? ordered : ordered.slice(0, view.limit);
 

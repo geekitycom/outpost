@@ -110,7 +110,7 @@ Each view is a section headed by its name.
 | `name` | The section heading. |
 | `filters` | Combined with the base's top-level `filters`: a row must pass both. |
 | `order` | The columns, in order. Without it, the only column is the file name. |
-| `sort` | A list of `property` and `direction` (`ASC` or `DESC`). Some vaults write `column` for `property`; Outpost reads both. Empty values sort last. Ties sort by path. |
+| `sort` | A list of `property` and `direction` (`ASC` or `DESC`). Some vaults write `column` for `property`; Outpost reads both. Empty values sort last. Without `sort`, rows are in file name order, A to Z. Ties also sort by file name, A to Z, then by path. See [Row order](#row-order). |
 | `limit` | The most rows to show, after sorting. |
 | `groupBy` | A `property` and `direction`. Rows are shown in one section per value, headed by the value. |
 
@@ -118,6 +118,17 @@ Outpost ignores `summaries`, `groupOrder`, `columnSize`, and map settings. A
 column header is the property's `displayName` from `properties` (or the older
 `display` key). Without one, it is the property name without `note.`, `file.`,
 or `formula.`, and `file.name` is `Name`.
+
+### Row order
+
+A view without `sort` lists its rows by file name, A to Z, as Obsidian does.
+With `sort`, rows that tie on every sort key are also in file name order. In a
+grouped view, the same order applies inside each group. Two notes with the same
+name in different folders sort by path.
+
+A to Z ignores case and the folder, and compares the numbers in a name by value.
+So `Note 1`, `Note 2`, and `Note 10` come in that order, not `Note 1`,
+`Note 10`, `Note 2`.
 
 ### View types
 

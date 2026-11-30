@@ -70,6 +70,11 @@ const IMAGE_EXTENSIONS = new Set([
   ".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg", ".avif", ".bmp",
 ]);
 
+/** True for `![[x.png]]` and other embeds of an image file. */
+export function isImageEmbed(link: Wikilink): boolean {
+  return link.embed && IMAGE_EXTENSIONS.has(extname(link.target).toLowerCase());
+}
+
 /**
  * What a wikilink shows and where it points, for any output format. A URL is
  * a site path (`/a%20b.md#heading`) or a same-page fragment (`#heading`), and
@@ -87,8 +92,9 @@ export type WikilinkView =
 
 /**
  * Decide what `link` renders as. `resolve` maps a target to a vault-relative
- * path. Image embeds become images; other embeds become plain links, since
- * notes are not transcluded.
+ * path. Image embeds become images; other embeds become plain links. A note
+ * or base embed that stands alone in its paragraph is transcluded instead,
+ * by the renderers (see `render/embeds.ts`).
  */
 export function viewWikilink(
   link: Wikilink,
@@ -116,7 +122,7 @@ export function viewWikilink(
       ? undefined
       : `/${path.split("/").map(encodeURIComponent).join("/")}`;
 
-  if (link.embed && IMAGE_EXTENSIONS.has(extname(link.target).toLowerCase())) {
+  if (isImageEmbed(link)) {
     const { alt, width, height } = imageAlias(link.alias);
     return { kind: "image", alt: alt ?? link.target, src: url, width, height };
   }

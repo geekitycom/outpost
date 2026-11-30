@@ -55,7 +55,17 @@ summary.callout-title { cursor: pointer; }
 .callout[data-callout="danger"], .callout[data-callout="error"], .callout[data-callout="bug"],
 .callout[data-callout="failure"], .callout[data-callout="fail"], .callout[data-callout="missing"] { --callout: #d1242f; }
 .callout[data-callout="quote"], .callout[data-callout="cite"], .callout[data-callout="example"] { --callout: #59636e; }
+/* ![[Note]] and ![[x.base]] embeds: the embedded content under a small link
+   to its source, set off by a thin left border, as Obsidian draws them. */
+.embed { margin: 0 0 1em; padding: 0.25em 0 0.25em 1em; border-left: 2px solid #d1d9e0; }
+.embed-title { font-size: 0.85em; margin-bottom: 0.5em; }
+.embed-title a { color: #59636e; }
+.embed > :last-child { margin-bottom: 0; }
+.base-warning, .base-view-type { color: #59636e; font-size: 0.9em; }
+.base-error { color: #d1242f; }
 @media (prefers-color-scheme: dark) {
+  .embed { border-left-color: #3d444d; }
+  .embed-title a, .base-warning, .base-view-type { color: #9198a1; }
   mark { background: #4d3d00; }
   .callout { --callout: #4493f8; }
   .callout[data-callout="info"], .callout[data-callout="todo"] { --callout: #4493f8; }

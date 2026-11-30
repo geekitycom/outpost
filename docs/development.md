@@ -6,14 +6,17 @@ This page covers how to run, test, and release Outpost from a checkout.
 
 You need Node 24.22.1 or later. The version is in `.nvmrc` and in the
 `engines` field of `package.json`. Outpost uses pnpm through
-[corepack](https://nodejs.org/api/corepack.html), which ships with Node. The
-`packageManager` field in `package.json` pins the pnpm version, so you do not
-install pnpm globally.
+[corepack](https://github.com/nodejs/corepack). The `packageManager` field in
+`package.json` pins the pnpm version, so you do not install pnpm globally.
+
+Node 24 includes corepack. Node 25 and later do not, so on those versions
+install it from npm first.
 
 ```sh
-corepack enable      # once: turns on the pinned pnpm
+npm install -g corepack   # Node 25+ only
+corepack enable           # once: turns on the pinned pnpm
 pnpm install
-pnpm dev             # dev server with reload, on http://127.0.0.1:3000
+pnpm dev                  # dev server with reload, on http://127.0.0.1:3000
 ```
 
 The dev server serves the welcome page from `domains.example/default/` until

@@ -7,9 +7,27 @@
 import {
   createHash,
   randomBytes,
-  scryptSync,
+  scrypt,
   timingSafeEqual,
+  type ScryptOptions,
 } from "node:crypto";
+
+/**
+ * Async scrypt: it runs on the libuv thread pool, so a burst of login attempts
+ * cannot block the event loop that serves every domain.
+ */
+function scryptAsync(
+  password: string,
+  salt: Buffer,
+  keylen: number,
+  options: ScryptOptions,
+): Promise<Buffer> {
+  return new Promise((resolve, reject) => {
+    scrypt(password, salt, keylen, options, (err, key) =>
+      err ? reject(err) : resolve(key),
+    );
+  });
+}
 
 /** A stored credential: an scrypt hash string, or a plaintext password. */
 export type Credential =
@@ -35,9 +53,9 @@ const SALT_LENGTH = 16;
  * Hash `password` with scrypt and a random salt, as
  * `scrypt$N$r$p$<saltB64>$<hashB64>`.
  */
-export function hashPassword(password: string): string {
+export async function hashPassword(password: string): Promise<string> {
   const salt = randomBytes(SALT_LENGTH);
-  const hash = scryptSync(password, salt, KEY_LENGTH, {
+  const hash = await scryptAsync(password, salt, KEY_LENGTH, {
     N: SCRYPT_N,
     r: SCRYPT_R,
     p: SCRYPT_P,
@@ -56,7 +74,10 @@ export function hashPassword(password: string): string {
  * Check `password` against `credential` in constant time. A malformed hash
  * string, or scrypt parameters Node refuses, verify as `false`.
  */
-export function verifyPassword(password: string, credential: Credential): boolean {
+export async function verifyPassword(
+  password: string,
+  credential: Credential,
+): Promise<boolean> {
   if (credential.kind === "plain") {
     return digestsEqual(password, credential.password);
   }
@@ -73,7 +94,7 @@ export function verifyPassword(password: string, credential: Credential): boolea
   if (expected.length === 0) return false;
 
   try {
-    const actual = scryptSync(
+    const actual = await scryptAsync(
       password,
       Buffer.from(saltB64, "base64"),
       expected.length,
@@ -90,10 +111,10 @@ export function verifyPassword(password: string, credential: Credential): boolea
  * `Basic <base64(user:pass)>`; the decoded value splits on its first colon, so
  * a password may itself contain colons.
  */
-export function checkBasicAuth(
+export async function checkBasicAuth(
   authorization: string | undefined,
   policy: BasicAuthPolicy,
-): boolean {
+): Promise<boolean> {
   if (authorization === undefined) return false;
   const match = /^Basic\s+(\S+)\s*$/i.exec(authorization);
   const encoded = match?.[1];
@@ -107,7 +128,7 @@ export function checkBasicAuth(
 
   // Evaluate both checks so a wrong username costs the same as a wrong password.
   const userOk = digestsEqual(username, policy.username);
-  const passOk = verifyPassword(password, policy.credential);
+  const passOk = await verifyPassword(password, policy.credential);
   return userOk && passOk;
 }
 

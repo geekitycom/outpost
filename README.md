@@ -119,6 +119,8 @@ Within a domain folder:
 - **Directory requests:** a directory URL without a trailing slash gets a 301
   redirect to add it; with a trailing slash, Outpost looks for an index file
   (`<indexFilename>.<ext>`, default base `index`) and serves the first match, else 404.
+  With [`directoryListing`](#directory-listings) on, the folder's entries are
+  listed instead of the 404.
 - Missing files return a self-contained 404 page (rendered from the `404`
   template found in the cascade, else a built-in fallback — see **Templates**).
 
@@ -138,7 +140,8 @@ Within a domain folder:
 Markdown and OPML rendering are done server-side. Page templates share a common
 Eta **layout** (`_templates/layout.eta`) and pull their styles from external,
 cache-friendly stylesheets under `css/` — the layout links a same-origin
-`/css/base.css` plus a per-page sheet (`markdown.css`, `opml.css`, `404.css`)
+`/css/base.css` plus a per-page sheet (`markdown.css`, `opml.css`, `404.css`,
+`directory.css`)
 rather than inlining CSS — and it references a standard favicon/manifest set
 (`favicon.ico`, `favicon-*.png`, `apple-touch-icon.png`,
 `android-chrome-*.png`, `site.webmanifest`). These assets are served through the
@@ -150,20 +153,21 @@ fetched from a CDN or any third-party host. Malformed OPML returns a plain-text
 **Caching:** non-HTML static assets (CSS, favicons, images, JS) are sent with
 `Cache-Control: public, max-age=3600` and a `Last-Modified` header so browsers
 reuse them across page loads. HTML — both static `.html` files and rendered
-Markdown/OPML pages — is sent uncached so edits appear immediately.
+Markdown/OPML pages and directory listings — is sent uncached so edits appear immediately.
 
 ---
 
 ## Templates
 
-The Markdown, OPML, and 404 pages are wrapped in [Eta](https://eta.js.org)
+The Markdown, OPML, 404, and directory listing pages are wrapped in [Eta](https://eta.js.org)
 templates loaded from a domain's `_templates/` folder:
 
 ```
 domains/example.com/_templates/
 ├── markdown.eta      # wraps rendered Markdown
 ├── opml.eta          # wraps rendered OPML outlines
-└── 404.eta           # the not-found page
+├── 404.eta           # the not-found page
+└── directory.eta     # a folder's listing, when directoryListing is on
 ```
 
 Templates are resolved **through the same cascade** as files: a request looks for
@@ -171,14 +175,15 @@ Templates are resolved **through the same cascade** as files: a request looks fo
 example default) and uses the first one found, so you can override one page for a
 single domain and inherit the rest. The styled defaults ship in
 `domains.example/default/_templates/` (`markdown.eta`, `opml.eta`, `404.eta`,
-`admin.eta`). If
+`directory.eta`, `admin.eta`). If
 no root supplies a template, a minimal self-contained fallback (embedded in the
 binary) is used, so rendering never fails for lack of a template.
 
 Each template receives its slots via Eta's `it`: `<%= it.x %>` HTML-escapes a
 value, `<%~ it.x %>` emits already-built HTML raw. `markdown.eta` gets
 `title`/`body`; `opml.eta` gets `title`/`header`/`meta`/`body`; `404.eta` gets an
-optional `path`; `admin.eta` gets the settings form data (see `ADMIN_FALLBACK`
+optional `path`; `directory.eta` gets `title`/`path`, an optional `parent` href,
+and `entries` (see `DIRECTORY_FALLBACK` in `src/render/templates.ts`); `admin.eta` gets the settings form data (see `ADMIN_FALLBACK`
 in `src/render/templates.ts`). Templates are trusted content — `_templates/` itself is never
 served (any `_`-prefixed segment is a 404).
 
@@ -187,7 +192,7 @@ served (any `_`-prefixed segment is a 404).
 ## Per-domain `config.json` (optional)
 
 Place an optional `config.json` at the root of a domain folder. Only these keys are
-read (all values must be non-empty strings); **unknown keys are ignored**, and a
+read (string values must be non-empty, and `directoryListing` must be a JSON boolean); **unknown keys are ignored**, and a
 missing/malformed file degrades gracefully to defaults (a warning is logged) without
 crashing:
 
@@ -197,6 +202,7 @@ crashing:
 | `defaultType`      | Overrides the Content-Type served for extension-less files (default `"text/html"`).                      |
 | `defaultExtension` | An extension-less file is served as if it had `.<defaultExtension>` (e.g. `md`/`opml` render). A real extension always wins; this takes precedence over `defaultType` for genuinely extension-less files. |
 | `siteTitle`        | Fallback page title for the Markdown/OPML wrappers when the document has no `# H1` / `<title>`. The document's own title still wins. |
+| `directoryListing` | `true` lists a folder that has no index file instead of returning 404. Default `false`. See [Directory listings](#directory-listings). |
 | `admin`            | An object that turns on the [admin page](#admin-page) for this domain. |
 | `webdav`           | An object that turns on [WebDAV](#webdav) for this domain. |
 
@@ -208,8 +214,8 @@ nothing. `config.json` itself is never served (404). It is read per request.
 ### Admin page
 
 An optional, password-protected page that edits a domain's `siteTitle`,
-`indexFilename`, `defaultType`, `defaultExtension`, and [WebDAV](#webdav)
-settings, and changes the admin password. Turn it on with an `admin` object in
+`indexFilename`, `defaultType`, `defaultExtension`,
+[`directoryListing`](#directory-listings), and [WebDAV](#webdav) settings, and changes the admin password. Turn it on with an `admin` object in
 `config.json`:
 
 ```json
@@ -242,7 +248,7 @@ an inherited plaintext password.
 The page answers at its exact path, with or without a trailing slash, and hides
 any file there. It always writes `domains/<host>/config.json` for the host you
 visit, creating the folder if needed. Other keys in that file are kept. The
-WebDAV checkboxes write a key only when it differs from what the host inherits,
+directory listing and WebDAV checkboxes write a key only when it differs from what the host inherits,
 or when the host's file already sets it. An
 empty field removes its key, so the domain inherits the value shown as the
 field's placeholder. A new password is saved as `passwordHash`, and any
@@ -265,6 +271,28 @@ Security notes:
   `Sec-Fetch-Site: same-origin`), and every admin response is `no-store`.
 - In Docker, the `/domains` volume must be writable by the container user
   (`node`, uid 1000) for the page to save.
+
+### Directory listings
+
+Set `"directoryListing": true` in `config.json`, or tick **Show directory
+listings** on the admin page, to list a folder that has no index file. Without
+it, such a folder returns 404, or falls through to a later root's index (at
+`/`, usually the bundled welcome page).
+
+- The listing shows that one folder in the root that owns it. It does not merge
+  folders from other roots, and it does not fall through to a later root's index.
+- Entries whose name starts with `.` or `_`, `config.json`, anything that is
+  not a regular file or folder, and symlinks that point outside the domain
+  folder are left out. Folders come first, then files, by name.
+- A folder with an index file still serves the index. The trailing-slash
+  redirect, hidden-segment, and containment rules are unchanged, so `/_x/` and
+  `/.x/` still return 404.
+- The page is the `directory` template from the cascade, and a domain can
+  override it with its own `_templates/directory.eta`.
+- The key merges down the cascade like the others.
+
+This pairs well with [WebDAV](#webdav): sync an Obsidian vault into a domain
+folder, and its folders, which seldom have an `index.md`, become browsable.
 
 ### WebDAV
 

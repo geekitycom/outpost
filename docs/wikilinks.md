@@ -54,11 +54,16 @@ Outpost follows Obsidian's rules:
 
 Each step tries the target as written first, then with `.md` added.
 
-When step 4 finds several files, the one in the fewest folders wins, and then
-the first in alphabetical order of its full path. Obsidian does not publish its
-tie-break. This rule is Outpost's choice. It keeps the behavior Obsidian is
-known for: from `Folder/B.md`, `[[A]]` opens the root `A.md` even when
-`Folder/A.md` exists.
+When step 4 finds several files, Outpost picks in this order:
+
+1. The file that shares the most leading folders with the current page.
+2. The file in the fewest folders.
+3. The first in alphabetical order of its full path.
+
+Obsidian does not publish its tie-break. This order matches what Obsidian was
+seen to do. From `y/Source.md`, `[[Dup]]` opens `y/z/Dup.md` rather than
+`x/Dup.md`. Step 3 still means a root note wins: from `Folder/B.md`, `[[A]]`
+opens the root `A.md` even when `Folder/A.md` exists.
 
 Outpost reads the folder's file list when a page with a wikilink is rendered,
 and reuses it for 2 seconds. A note synced a moment ago resolves on the next

@@ -64,6 +64,14 @@ function keyedFiles(files: readonly string[]): { path: string; key: string }[] {
   return keyed;
 }
 
+/** How many of `dirs`, from the start, are also `path`'s leading folders. */
+function sharedFolders(path: string, dirs: readonly string[]): number {
+  const folders = path.split("/").slice(0, -1);
+  let n = 0;
+  while (n < dirs.length && n < folders.length && folders[n] === dirs[n]) n++;
+  return n;
+}
+
 function segmentCount(path: string): number {
   return path.split("/").length;
 }
@@ -81,9 +89,10 @@ function segmentCount(path: string): number {
  * - Otherwise an exact vault-root path wins, then any file whose path ends
  *   with the target on a whole segment boundary.
  * - Each form tries the target as written, then with `.md` appended.
- * - Among several suffix matches the shallowest path wins, then the first by
- *   path. Obsidian publishes no tie-break; this one keeps its observed
- *   behavior that a root note beats a same-named note in a folder.
+ * - Among several suffix matches, the one sharing the most leading folders
+ *   with the source wins, then the shallowest, then the first by path.
+ *   Obsidian publishes no tie-break; this one matches what it was seen to do
+ *   (`[[Dup]]` from `y/Source.md` opens `y/z/Dup.md` over `x/Dup.md`).
  */
 export function resolveWikilink(
   target: string,
@@ -114,8 +123,11 @@ export function resolveWikilink(
   const matches = keyed
     .filter((f) => suffixes.some((s) => f.key.endsWith(s)))
     .map((f) => f.path);
+  const sourceDirs = key(sourcePath).split("/").slice(0, -1);
+  const shared = (path: string) => sharedFolders(key(path), sourceDirs);
   matches.sort(
     (a, b) =>
+      shared(b) - shared(a) ||
       segmentCount(a) - segmentCount(b) ||
       (key(a) < key(b) ? -1 : key(a) > key(b) ? 1 : 0),
   );

@@ -43,6 +43,9 @@ describe("resolveWikilink", () => {
     ["older/Note", "x.md", undefined], // not a segment boundary
     ["C", "x.md", "Other/C.md"], // depth beats alphabetical
     ["Dup", "x.md", "alpha/Dup.md"], // same depth, alphabetical by path
+    ["Dup", "one/Source.md", "one/two/Dup.md"], // shared folder beats depth (seen in Obsidian)
+    ["Dup", "zeta/Source.md", "zeta/Dup.md"], // the same link from elsewhere
+    ["C", "Folder/B.md", "Folder/Deep/C.md"], // nearer the source beats shallower
     ["Plain", "x.md", "Plain"], // as written before `.md` appended
     ["Missing", "x.md", undefined],
     ["../A", "B.md", undefined], // `..` escaping the vault

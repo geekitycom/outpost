@@ -11,7 +11,7 @@ import { readFile } from "node:fs/promises";
 import { basename, extname, relative, sep } from "node:path";
 import type { EffectiveConfig } from "../domainConfig.js";
 import type { ServeRequest } from "../serve.js";
-import { vaultFiles } from "../vault.js";
+import { vaultIndex, type VaultIndex } from "../vault.js";
 import { resolveWikilink } from "../wikilinks.js";
 import { BASE_FALLBACK, escapeHtml, loadTemplateSource, renderTemplate } from "../render/templates.js";
 import { BaseSyntaxError, parseBase } from "./base.js";
@@ -45,21 +45,21 @@ function filesByName(files: readonly string[]): Map<string, string[]> {
  * carries (as written or with `.md`) can only resolve to that file, so it
  * skips the full scan, which a table of a few thousand links would repeat.
  */
-function resolvePath(target: string, from: string, files: readonly string[]): string | undefined {
+function resolvePath(target: string, from: string, vault: VaultIndex): string | undefined {
   const t = target.trim().normalize("NFC").toLowerCase();
   if (t !== "" && !t.includes("/") && !t.startsWith(".")) {
-    const index = filesByName(files);
+    const index = filesByName(vault.files);
     const hits = [...(index.get(t) ?? []), ...(index.get(`${t}.md`) ?? [])];
     if (hits.length === 1) return hits[0];
   }
-  return resolveWikilink(target, from, files);
+  return resolveWikilink(target, from, vault.files, vault.aliases);
 }
 
 function openVault(root: string, config: EffectiveConfig, notes: readonly Note[]): Vault {
   const byPath = new Map(notes.map((note) => [note.path, note]));
   return {
     resolve: (target, from) => {
-      const path = resolvePath(target, from.path, vaultFiles(root, config));
+      const path = resolvePath(target, from.path, vaultIndex(root, config));
       if (path === undefined) return undefined;
       let note = byPath.get(path);
       if (note === undefined) {

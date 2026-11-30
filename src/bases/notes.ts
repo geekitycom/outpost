@@ -2,7 +2,7 @@ import { readFileSync, statSync } from "node:fs";
 import { join, posix } from "node:path";
 import type { EffectiveConfig } from "../domainConfig.js";
 import { frontMatterVisibility, splitFrontMatter } from "../frontMatter.js";
-import { vaultFiles } from "../vault.js";
+import { vaultIndex } from "../vault.js";
 import { parseWikilink } from "../wikilinks.js";
 
 /**
@@ -41,13 +41,13 @@ const cache = new Map<string, Parsed>();
 
 /**
  * The public Markdown notes of the vault at `root`, the rows a base can show.
- * The file list comes from {@link vaultFiles}, which already drops hidden
+ * The file list comes from {@link vaultIndex}, which already drops hidden
  * names and private notes. Each note is read once and then reused until its
  * mtime or size changes.
  */
 export function vaultNotes(root: string, config: EffectiveConfig): Note[] {
   const notes: Note[] = [];
-  for (const path of vaultFiles(root, config)) {
+  for (const path of vaultIndex(root, config).files) {
     if (!path.toLowerCase().endsWith(".md")) continue;
     const note = readNote(root, path, config);
     if (note !== undefined) notes.push(note);

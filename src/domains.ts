@@ -23,6 +23,14 @@ export function normalizeHost(raw: string | undefined | null): string | undefine
 }
 
 /**
+ * The exact host's folder, the first cascade root. The admin page and WebDAV
+ * write only here, never to a fallback root.
+ */
+export function hostFolder(host: string, config: Config): string {
+  return join(config.domainsDir, host);
+}
+
+/**
  * Build the ordered, de-duplicated list of candidate domain-folder paths for a
  * host — the cascade a caller walks (stat-ing each) before falling to a 404:
  *   1. `domainsDir/<host>` (exact).
@@ -38,7 +46,7 @@ export function normalizeHost(raw: string | undefined | null): string | undefine
  */
 export function domainSearchRoots(host: string, config: Config): string[] {
   const candidates: string[] = [];
-  candidates.push(join(config.domainsDir, host));
+  candidates.push(hostFolder(host, config));
 
   const labels = host.split(".");
   if (labels.length >= 2) {

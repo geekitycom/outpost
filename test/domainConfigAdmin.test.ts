@@ -119,7 +119,7 @@ describe("writeDomainSettings", () => {
       custom: { keep: 1 },
       admin: { enabled: true, username: "a", password: "plain", extra: "x" },
     });
-    writeDomainSettings(folder, { ...blank, indexFilename: "main" }, "scrypt$new");
+    writeDomainSettings(folder, { ...blank, indexFilename: "main" }, { passwordHash: "scrypt$new" });
     expect(readJson(folder)).toEqual({
       indexFilename: "main",
       custom: { keep: 1 },

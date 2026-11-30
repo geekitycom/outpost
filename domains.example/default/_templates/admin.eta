@@ -19,6 +19,25 @@
 <% }) %>
 </fieldset>
 <fieldset>
+<legend>WebDAV</legend>
+<p class="hint">Edit this site's files from Finder, Windows Explorer, or another WebDAV client. Sign in with the admin username and password.</p>
+<% if (it.webdav.url) { %>
+<p class="hint">Connect to <code><%= it.webdav.url %></code></p>
+<% } %>
+<div class="field">
+<label class="check"><input name="webdavEnabled" type="checkbox"<% if (it.webdav.enabled) { %> checked<% } %>> Enable WebDAV</label>
+</div>
+<div class="field">
+<label for="webdavPath">Path</label>
+<input id="webdavPath" name="webdavPath" type="text" value="<%= it.webdav.path %>" placeholder="<%= it.webdav.placeholder %>">
+<p class="help">URL path of the WebDAV folder.</p>
+</div>
+<div class="field">
+<label class="check"><input name="webdavReadOnly" type="checkbox"<% if (it.webdav.readOnly) { %> checked<% } %>> Read-only</label>
+<p class="help">Clients can browse and download files but not change them.</p>
+</div>
+</fieldset>
+<fieldset>
 <legend>Change password</legend>
 <p class="hint">Leave both empty to keep the current password. After a change, your browser asks you to sign in again.</p>
 <div class="field">

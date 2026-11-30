@@ -295,3 +295,83 @@ describe("admin save", () => {
     expect(res.status).toBe(404);
   });
 });
+
+describe("admin WebDAV settings", () => {
+  const get = async (host = "site.test"): Promise<string> =>
+    (await request("/admin", host, { headers: { Authorization: auth("andrew", "plainpass") } })).text();
+
+  it("shows WebDAV off by default, with the default path as placeholder and no URL", async () => {
+    writeConfig("default", { admin: enabledDefault });
+    const body = await get();
+    expect(body).toContain('<input name="webdavEnabled" type="checkbox">');
+    expect(body).toContain('name="webdavPath" type="text" value="" placeholder="/webdav"');
+    expect(body).not.toContain("Connect to");
+  });
+
+  it("turns WebDAV on for the host only, then shows its URL and serves it", async () => {
+    writeConfig("default", { admin: enabledDefault });
+    const res = await post("site.test", { webdavPath: "", webdavEnabled: "on", webdavReadOnly: "on" });
+    expect(res.status).toBe(303);
+    expect(readJson("site.test")).toEqual({ webdav: { enabled: true, readOnly: true } });
+
+    const body = await get();
+    expect(body).toContain('<input name="webdavEnabled" type="checkbox" checked>');
+    expect(body).toContain("Connect to <code>http://site.test/webdav/</code>");
+    const dav = await request("/webdav/", "site.test", {
+      method: "PROPFIND",
+      headers: { Authorization: auth("andrew", "plainpass") },
+    });
+    expect(dav.status).toBe(207);
+    expect((await request("/webdav/", "other.test", { method: "PROPFIND" })).status).toBe(404);
+  });
+
+  it("writes a custom path, and an empty path removes it again", async () => {
+    writeConfig("site.test", { admin: enabledDefault, webdav: { enabled: true } });
+    await post("site.test", { webdavEnabled: "on", webdavPath: " /files/ " });
+    expect(readJson("site.test")).toMatchObject({ webdav: { enabled: true, path: "/files/" } });
+    expect(await get()).toContain("Connect to <code>http://site.test/files/</code>");
+    await post("site.test", { webdavEnabled: "on", webdavPath: "" });
+    expect(readJson("site.test")).toMatchObject({ webdav: { enabled: true } });
+    expect(readJson("site.test")).not.toHaveProperty("webdav.path");
+  });
+
+  it("does not pin inherited values on an unrelated save, but records turning them off", async () => {
+    writeConfig("default", { admin: enabledDefault, webdav: { enabled: true, path: "/dav" } });
+    expect(await get()).toContain('placeholder="/dav"');
+    await post("site.test", { siteTitle: "T", webdavEnabled: "on", webdavPath: "" });
+    expect(readJson("site.test")).toEqual({ siteTitle: "T" });
+
+    await post("site.test", { siteTitle: "T", webdavPath: "" });
+    expect(readJson("site.test")).toEqual({ siteTitle: "T", webdav: { enabled: false } });
+    expect(await get()).not.toContain("Connect to");
+  });
+
+  it("leaves the webdav block alone when the form has no WebDAV section", async () => {
+    writeConfig("site.test", { admin: enabledDefault, webdav: { enabled: true } });
+    await post("site.test", { siteTitle: "T" });
+    expect(readJson("site.test")).toMatchObject({ webdav: { enabled: true } });
+  });
+
+  it.each([
+    ["an invalid path", { webdavEnabled: "on", webdavPath: "dav" }, "must start with /"],
+    ["the admin path", { webdavEnabled: "on", webdavPath: "/admin" }, "must not contain the admin page"],
+  ])("re-renders with 400 for %s and writes nothing", async (_label, fields, message) => {
+    writeConfig("default", { admin: enabledDefault });
+    const res = await post("site.test", fields);
+    expect(res.status).toBe(400);
+    const body = await res.text();
+    expect(body).toContain(message);
+    expect(body).toContain(`value="${fields.webdavPath}"`);
+    expect(existsSync(configPath("site.test"))).toBe(false);
+  });
+
+  it("renders the WebDAV section in the styled template", async () => {
+    writeConfig("default", { admin: enabledDefault, webdav: { enabled: true } });
+    const app = createApp({ ...config, exampleDir });
+    const res = await request("/admin", "site.test", { headers: { Authorization: auth("andrew", "plainpass") } }, app);
+    const body = await res.text();
+    expect(body).toContain('href="/css/admin.css"');
+    expect(body).toContain('<input name="webdavEnabled" type="checkbox" checked>');
+    expect(body).toContain("Connect to <code>http://site.test/webdav/</code>");
+  });
+});

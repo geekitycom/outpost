@@ -52,9 +52,39 @@ that holds the base, and `this.file.name` is its file name, for example
 `index.base`. A base has no front matter, so `this.x` is always empty on a base
 page.
 
-Outpost does not yet render a base embedded in a note (`![[Books.base]]`). That
-embed still renders as a link to the base page. In Obsidian, `this` in an
-embedded base is the note that embeds it.
+In a base [embedded in a note](#embedding-a-base-in-a-note), `this` is the
+note that embeds it, as in Obsidian.
+
+## Embedding a base in a note
+
+Write `![[Books.base]]` on a line of its own in a note, and the note shows the
+base's views in place. `![[Books.base#Top rated]]` shows only the view named
+`Top rated`. The name matches exactly, or else without regard to case. A view
+that is not found shows as a link to the base page.
+
+`this` is the note that embeds the base. This `Projects.base` lists the notes
+in the folder of whichever note embeds it:
+
+```yaml
+filters:
+  and:
+    - file.inFolder(this.file.folder)
+views:
+  - type: table
+    name: Notes
+    order: [file.name]
+```
+
+`![[Projects.base]]` in `work/Plan.md` lists the notes under `work/`. The same
+embed in `home/Plan.md` lists the notes under `home/`.
+
+- A base that is not valid YAML, or not shaped like a base, shows a one-line
+  error in place of the views. The rest of the note renders.
+- In [raw Markdown](obsidian-syntax.md#embeds-in-raw-markdown) with
+  `convertObsidianMarkdown` on, the embed becomes the views as Markdown
+  tables, without the base's `#` title.
+- The rules of [note embeds](obsidian-syntax.md#embeds) also apply: an embed
+  inside other text is a link, and a page's embeds share a 1 MB limit.
 
 ## Rows
 

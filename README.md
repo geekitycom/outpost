@@ -198,6 +198,7 @@ crashing:
 | `defaultExtension` | An extension-less file is served as if it had `.<defaultExtension>` (e.g. `md`/`opml` render). A real extension always wins; this takes precedence over `defaultType` for genuinely extension-less files. |
 | `siteTitle`        | Fallback page title for the Markdown/OPML wrappers when the document has no `# H1` / `<title>`. The document's own title still wins. |
 | `admin`            | An object that turns on the [admin page](#admin-page) for this domain. |
+| `webdav`           | An object that turns on [WebDAV](#webdav) for this domain. |
 
 `config.json` is **merged down the cascade**: each root's file is read and
 overlaid most-specific-first, so an exact-host `config.json` overrides the
@@ -207,8 +208,9 @@ nothing. `config.json` itself is never served (404). It is read per request.
 ### Admin page
 
 An optional, password-protected page that edits a domain's `siteTitle`,
-`indexFilename`, `defaultType`, and `defaultExtension`, and changes the admin
-password. Turn it on with an `admin` object in `config.json`:
+`indexFilename`, `defaultType`, `defaultExtension`, and [WebDAV](#webdav)
+settings, and changes the admin password. Turn it on with an `admin` object in
+`config.json`:
 
 ```json
 {
@@ -239,7 +241,9 @@ an inherited plaintext password.
 
 The page answers at its exact path, with or without a trailing slash, and hides
 any file there. It always writes `domains/<host>/config.json` for the host you
-visit, creating the folder if needed. Other keys in that file are kept. An
+visit, creating the folder if needed. Other keys in that file are kept. The
+WebDAV checkboxes write a key only when it differs from what the host inherits,
+or when the host's file already sets it. An
 empty field removes its key, so the domain inherits the value shown as the
 field's placeholder. A new password is saved as `passwordHash`, and any
 plaintext `password` in that file is removed. `enabled`, `path`, and `username`
@@ -256,12 +260,89 @@ docker exec -it outpost node dist/cli/hash-password.js   # in the container
 Security notes:
 
 - The page uses HTTP Basic auth, which sends the password with every request.
-  Serve it only over HTTPS (Caddy does this). Basic auth is also what WebDAV
-  clients support, so a future WebDAV endpoint can share these credentials.
+  Serve it only over HTTPS (Caddy does this). WebDAV uses the same login.
 - Saves are accepted only from the same origin (the `Origin` header, or
   `Sec-Fetch-Site: same-origin`), and every admin response is `no-store`.
 - In Docker, the `/domains` volume must be writable by the container user
   (`node`, uid 1000) for the page to save.
+
+### WebDAV
+
+An optional WebDAV endpoint that lets you browse and edit a domain's files from
+macOS Finder, Windows Explorer, or any WebDAV client. Turn it on with a
+`webdav` object in `config.json`, or with the WebDAV checkbox on the admin
+page:
+
+```json
+{
+  "admin": {
+    "username": "andrew",
+    "passwordHash": "scrypt$16384$8$1$<salt>$<hash>"
+  },
+  "webdav": {
+    "enabled": true,
+    "path": "/webdav",
+    "readOnly": false
+  }
+}
+```
+
+| Key        | Effect                                                                                       |
+|------------|----------------------------------------------------------------------------------------------|
+| `enabled`  | Must be `true` (a JSON boolean) to turn WebDAV on.                                           |
+| `path`     | URL path of the WebDAV folder. Default `/webdav`. The same rules as `admin.path` apply.       |
+| `readOnly` | When `true`, clients can browse and download but every change gets `403 Forbidden`.          |
+
+**Credentials.** WebDAV has no login of its own. It uses the `username` and
+`passwordHash` (or `password`) of the merged `admin` block, so WebDAV works
+only when those are set. `admin.enabled` does not need to be `true`: you can
+use WebDAV without the admin page. Changing the admin password also changes
+the WebDAV password.
+
+**Cascade.** The `webdav` object merges down the cascade field by field, like
+`admin`. Put `"webdav": { "enabled": true }` in `domains/default/config.json`
+to turn it on for every domain.
+
+**What you see.** WebDAV shows only the exact host folder,
+`domains/<host>/`, never the wildcard or default folders. It creates that
+folder on the first write. Files are read and written as raw bytes: Markdown
+and OPML are not rendered. These are hidden from listings, return `404` to
+reads, and return `403` to writes, deletes, copies, and moves:
+
+- `config.json` at the top of the folder, which holds the password hash.
+- Every name that starts with a dot, such as `.env` or `.DS_Store`.
+
+Files and folders that start with `_`, such as `_templates/`, are visible and
+editable over WebDAV even though the site never serves them.
+
+**Path.** WebDAV answers at its path and everything below it, and hides site
+files there. If the path is the admin page's path or contains it, WebDAV stays
+off and a warning is logged.
+
+**Mounting.** Use the URL `https://<host>/webdav/` with the admin username and
+password.
+
+- **macOS Finder**: Go > Connect to Server (⌘K), then enter the URL.
+- **Windows Explorer**: Map network drive > Connect to a Web site, then enter
+  the URL. Windows sends Basic auth only over HTTPS.
+- **rclone**: `rclone config create site webdav url=https://<host>/webdav/ vendor=other user=andrew pass=$(rclone obscure 'PASSWORD')`,
+  then `rclone ls site:`.
+- **cadaver**: `cadaver https://<host>/webdav/`.
+
+Protocol notes:
+
+- Every request needs Basic auth, OPTIONS included, and every response is
+  `Cache-Control: no-store`. Serve WebDAV only over HTTPS.
+- `PROPFIND` with `Depth: infinity` (or no `Depth`) is answered as
+  `Depth: 1`. Every `PROPFIND` returns the same live properties, whatever the
+  request body asks for.
+- Locks are advisory. `LOCK` returns a token so that Finder and Explorer mount
+  the folder read-write, but nothing enforces it. Two clients can still
+  overwrite each other's changes.
+- `PROPPATCH` accepts every change and stores nothing. Finder and Explorer
+  set properties after a copy and treat a refusal as a failed copy.
+- `PUT` writes to a temporary dot-file next to the target, then renames it, so
+  readers never see a half-written file.
 
 ---
 

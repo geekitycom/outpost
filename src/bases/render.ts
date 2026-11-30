@@ -23,11 +23,42 @@ interface Vault {
   resolve: (target: string, from: Note) => Note | undefined;
 }
 
+/** Files by their last path segment, case- and normalization-insensitive. */
+const byNameCache = new WeakMap<readonly string[], Map<string, string[]>>();
+
+function filesByName(files: readonly string[]): Map<string, string[]> {
+  let index = byNameCache.get(files);
+  if (index === undefined) {
+    index = new Map();
+    for (const path of files) {
+      const name = path.slice(path.lastIndexOf("/") + 1).normalize("NFC").toLowerCase();
+      index.set(name, [...(index.get(name) ?? []), path]);
+    }
+    byNameCache.set(files, index);
+  }
+  return index;
+}
+
+/**
+ * Resolve as {@link resolveWikilink} does. A bare name that exactly one file
+ * carries (as written or with `.md`) can only resolve to that file, so it
+ * skips the full scan, which a table of a few thousand links would repeat.
+ */
+function resolvePath(target: string, from: string, files: readonly string[]): string | undefined {
+  const t = target.trim().normalize("NFC").toLowerCase();
+  if (t !== "" && !t.includes("/") && !t.startsWith(".")) {
+    const index = filesByName(files);
+    const hits = [...(index.get(t) ?? []), ...(index.get(`${t}.md`) ?? [])];
+    if (hits.length === 1) return hits[0];
+  }
+  return resolveWikilink(target, from, files);
+}
+
 function openVault(root: string, config: EffectiveConfig, notes: readonly Note[]): Vault {
   const byPath = new Map(notes.map((note) => [note.path, note]));
   return {
     resolve: (target, from) => {
-      const path = resolveWikilink(target, from.path, vaultFiles(root, config));
+      const path = resolvePath(target, from.path, vaultFiles(root, config));
       if (path === undefined) return undefined;
       let note = byPath.get(path);
       if (note === undefined) {
@@ -142,7 +173,9 @@ function pieces(value: Value, row: Note, vault: Vault): Piece[] {
   }
   if (value instanceof Link) {
     const note = vault.resolve(value.target, row);
-    const text = value.display ?? (note ? fileText(note) : value.target.replace(/\.md$/i, ""));
+    // As a wikilink shows: the target as written, or a path's file name.
+    const written = value.target.replace(/\.md$/i, "");
+    const text = value.display ?? (note && written.includes("/") ? fileText(note) : written);
     return [{ text, href: note ? hrefOf(note.path) : undefined }];
   }
   if (value instanceof Date) return [{ text: isoDate(value), href: undefined }];

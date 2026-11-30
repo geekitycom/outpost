@@ -411,6 +411,9 @@ export function equals(a: Value, b: Value, scope: Scope): boolean {
   return a === b;
 }
 
+/** Text order for sorting: ignores case and accents, reads digit runs as numbers. */
+export const TEXT_ORDER = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
+
 /**
  * Order two values of one kind: numbers, dates (text that reads as a date
  * counts), durations, strings, booleans. `undefined` when they do not compare.
@@ -429,7 +432,7 @@ export function compare(a: Value, b: Value): number | undefined {
     return ma !== undefined && mb !== undefined ? ma - mb : undefined;
   }
   if (typeof a === "string" && typeof b === "string") {
-    return a.localeCompare(b, undefined, { numeric: true, sensitivity: "base" });
+    return TEXT_ORDER.compare(a, b);
   }
   if (typeof a === "boolean" && typeof b === "boolean") return Number(a) - Number(b);
   return undefined;

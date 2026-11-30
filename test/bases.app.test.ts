@@ -207,6 +207,16 @@ views:
     expect(linkTexts(gallery)).toEqual(["Emma", "Ulysses"]);
   });
 
+  it("resolves link cells to the note a wikilink would open", async () => {
+    put("y/Source.md", "---\nsee: \"[[Dup]]\"\nother: \"[[Unique Name]]\"\n---\n");
+    put("x/Dup.md", "");
+    put("y/z/Dup.md", "");
+    put("w/unique name.md", "");
+    put("y/index.base", "filters: 'file.name == \"Source.md\"'\nviews:\n  - name: L\n    order: [see, other]\n");
+    const page = await html("/y/");
+    expect(page).toContain('<td><a href="/y/z/Dup.md">Dup</a></td><td><a href="/w/unique%20name.md">Unique Name</a></td>');
+  });
+
   it("escapes values and names", async () => {
     put("x/<b>.md", "---\nnote: \"<script>alert(1)</script>\"\n---\n");
     put("x/index.base", "properties:\n  note:\n    displayName: \"<i>Note</i>\"\nviews:\n  - name: \"<h1>\"\n    order: [file.name, note]\n");

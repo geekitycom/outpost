@@ -13,6 +13,7 @@ import {
   EvaluationError,
   FileRef,
   property,
+  TEXT_ORDER,
   truthy,
   UnsupportedError,
   type Scope,
@@ -164,7 +165,7 @@ export function runBase(base: Base, input: QueryInput): BaseResult {
         const c = compareForSort(va[i]!, vb[i]!, key.descending);
         if (c !== 0) return c;
       }
-      return a.path.localeCompare(b.path, undefined, { numeric: true, sensitivity: "base" });
+      return TEXT_ORDER.compare(a.path, b.path);
     });
     const limited = view.limit === undefined ? ordered : ordered.slice(0, view.limit);
 
@@ -192,7 +193,7 @@ function compareForSort(a: Value, b: Value, descending: boolean): number {
   const emptyA = isBlank(a);
   const emptyB = isBlank(b);
   if (emptyA || emptyB) return Number(emptyA) - Number(emptyB);
-  const c = compare(a, b) ?? display(a).localeCompare(display(b), undefined, { numeric: true, sensitivity: "base" });
+  const c = compare(a, b) ?? TEXT_ORDER.compare(display(a), display(b));
   return descending ? -c : c;
 }
 

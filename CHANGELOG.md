@@ -1,5 +1,23 @@
 # Changelog
 
+## [1.2.0](https://github.com/geekitycom/outpost/compare/outpost-v1.1.2...outpost-v1.2.0) (2026-11-30)
+
+
+### Features
+
+* **admin:** serve a per-domain settings page behind Basic auth ([c14d7fe](https://github.com/geekitycom/outpost/commit/c14d7fe3f84dd19072c7a5cb98e0687fa5044e40))
+* **auth:** add scrypt password hashing and Basic auth check ([8a8a527](https://github.com/geekitycom/outpost/commit/8a8a527e3e0629e222574714d18076e5cdfac817))
+* **cli:** add hash-password to generate admin passwordHash values ([b0b6de7](https://github.com/geekitycom/outpost/commit/b0b6de709631d6bf9192d2729cf5e7368423689f))
+* **config:** parse, merge, and write the per-domain admin block ([2247e38](https://github.com/geekitycom/outpost/commit/2247e38a1cfd64c436aafa39172e44c547ca0861))
+* **markdown:** serve raw Markdown via ?format=md and advertise it with rel=alternate ([5daedf0](https://github.com/geekitycom/outpost/commit/5daedf0c19974e78af00d77763716afcae07c6f1))
+* **webdav:** serve a per-domain WebDAV endpoint configured in config.json and the admin page ([4141919](https://github.com/geekitycom/outpost/commit/41419198f4d0871492d978c41a850815c895fdf1))
+* **webdav:** support byte ranges, full-depth PROPFIND, PUT ETags, and dot-files ([ce472a2](https://github.com/geekitycom/outpost/commit/ce472a2a26e1d406534c1205acf3202011507777))
+
+
+### Bug Fixes
+
+* **auth:** verify passwords with async scrypt so logins don't block the event loop ([d3e041e](https://github.com/geekitycom/outpost/commit/d3e041e03a8f30f95a92fa569446ff9b22298eaf))
+
 ## [1.1.2](https://github.com/geekitycom/outpost/compare/outpost-v1.1.1...outpost-v1.1.2) (2026-10-23)
 
 

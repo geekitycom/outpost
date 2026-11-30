@@ -1,5 +1,22 @@
 # Changelog
 
+## [1.3.0](https://github.com/geekitycom/outpost/compare/outpost-v1.2.0...outpost-v1.3.0) (2026-11-30)
+
+
+### Features
+
+* **markdown:** render Obsidian wikilinks ([9632e7a](https://github.com/geekitycom/outpost/commit/9632e7a86a85f0d4a2c0ddc14b8952192e151ade))
+* **markdown:** render Obsidian wikilinks ([9570401](https://github.com/geekitycom/outpost/commit/9570401bce05518fa4d4fffc89e0ae07a81c9099))
+* **resolve:** list index-less directories when directoryListing is on ([31084de](https://github.com/geekitycom/outpost/commit/31084de8cceaff031482fdf57230c0ac588a04d5))
+* **resolve:** opt-in directory listings for folders without an index ([bb6fb0b](https://github.com/geekitycom/outpost/commit/bb6fb0b718b74c982d97d396270418eed4803b69))
+
+
+### Bug Fixes
+
+* **ci:** tag Docker images with the release version, not the prefixed git tag ([ef8db3f](https://github.com/geekitycom/outpost/commit/ef8db3ff5ecfb774e8ea80c2a40cbdd585f4765f))
+* **ci:** tag Docker images with the release version, not the prefixed git tag ([1905dfb](https://github.com/geekitycom/outpost/commit/1905dfba4c5f02cdf3b5ecda26fdd5b5c0cbef17))
+* **wikilinks:** prefer the match nearest the linking note ([55dece5](https://github.com/geekitycom/outpost/commit/55dece5d84a3279e455e60bcac70685b81d615b4))
+
 ## [1.2.0](https://github.com/geekitycom/outpost/compare/outpost-v1.1.2...outpost-v1.2.0) (2026-11-30)
 
 

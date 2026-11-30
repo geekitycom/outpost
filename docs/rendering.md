@@ -44,7 +44,9 @@ standard icon set: `favicon.ico`, `favicon-16x16.png`, `favicon-32x32.png`,
 `android-chrome-*.png` icons.
 
 Outpost serves these files through the same cascade as every other file. A
-domain can replace any `css/*.css` file or icon with its own copy. Every asset
+domain can replace any `css/*.css` file or icon with its own copy. The
+[admin page](admin.md#icons) can make a domain's full icon set from one
+uploaded image. Every asset
 comes from Outpost on the same origin. No page loads anything from a CDN or
 another host.
 

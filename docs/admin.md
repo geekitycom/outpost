@@ -10,6 +10,8 @@ changes these settings:
 - The [WebDAV](webdav.md) settings.
 - The admin password.
 
+It also makes the domain's [icons](#icons) from one uploaded image.
+
 ## Settings
 
 Turn the page on with an `admin` object in the domain's `config.json`:
@@ -75,6 +77,54 @@ at that path is hidden.
   the file unchanged.
 
 To change `enabled`, `path`, or `username`, edit the file by hand.
+
+## Icons
+
+The Icons section replaces the domain's favicon and app icons with ones made
+from a single image.
+
+1. Choose an image in **Upload an image**.
+2. Select **Upload icons**.
+
+The image must meet these rules:
+
+- It is a PNG, JPEG, WebP, GIF, or SVG file. Outpost reads the format from the
+  file's contents, not its name. A GIF uses its first frame.
+- It is 5 MB or smaller.
+- A PNG, JPEG, WebP, or GIF is at least 512 pixels on its longer side. An SVG
+  can be any size.
+
+A square image works best. Outpost centers any other shape on a transparent
+square.
+
+Outpost writes these files to `domains/<host>/`, the same folder as the
+host's `config.json`:
+
+| File | Contents |
+|------|----------|
+| `favicon.ico` | 16, 32, and 48 pixel icons. |
+| `favicon-16x16.png`, `favicon-32x32.png` | Browser tab icons. |
+| `apple-touch-icon.png` | 180 × 180 pixels on a white background, because iOS shows transparent areas as black. |
+| `android-chrome-192x192.png`, `android-chrome-512x512.png` | App icons. |
+| `site.webmanifest` | Names the app icons. Its `name` and `short_name` are the domain's site title, or the host name when no title is set. |
+
+Outpost makes all seven files before it writes any. If the image is
+rejected, no file changes. The layout already links these paths, so the
+domain serves its own icons through the [cascade](rendering.md#stylesheets-and-icons).
+
+To go back to the inherited icons, select the confirmation box under
+**Reset icons**, then select **Reset to default icons**. Outpost deletes only
+the seven files above from the host's folder.
+
+Notes:
+
+- Browsers keep favicons for a long time, and Outpost sends icons with
+  `Cache-Control: public, max-age=3600`. To see a new icon at once, open the
+  site in a private window.
+- With the [Sync Engine](obsidian.md) plugin, the files land in the synced
+  folder, so the next sync copies them into the vault. A sync that deletes
+  files the vault does not have also deletes the icons. Upload them again, or
+  keep the files in the vault.
 
 ## Security
 

@@ -31,6 +31,7 @@
     "hono": "^4.13.13",
     "marked": "^18.1.1",
     "mime-types": "^3.0.2",
+    "sharp": "^0.35.6",
     "yaml": "^2.9.1"
   },
   "devDependencies": {

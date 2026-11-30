@@ -46,7 +46,7 @@ beforeEach(() => {
   };
   vi.spyOn(console, "log").mockImplementation(() => {});
   vi.spyOn(console, "warn").mockImplementation(() => {});
-  put("vault.test/config.json", { convertWikilinks: true });
+  put("vault.test/config.json", { convertObsidianMarkdown: true });
   put("vault.test/Other.md", "# Other");
   put("vault.test/dir/Paren (1).md", "# Paren");
   put("vault.test/pics/cat.png", "png");
@@ -58,14 +58,14 @@ afterEach(() => {
 
 const sample = "---\nup: \"[[Other]]\"\n---\n# Title\n\nSee [[Other]] and `[[Other]]`.\n";
 
-describe("raw Markdown with convertWikilinks off", () => {
+describe("raw Markdown with convertObsidianMarkdown off", () => {
   it("returns the file's bytes", async () => {
     put("vault.test/config.json", {});
     expect(await raw(sample)).toBe(sample);
   });
 });
 
-describe("raw Markdown with convertWikilinks on", () => {
+describe("raw Markdown with convertObsidianMarkdown on", () => {
   it.each([
     ["[[Other]]", "[Other](http://vault.test/Other.md)"],
     ["[[Other|the other]]", "[the other](http://vault.test/Other.md)"],
@@ -184,8 +184,8 @@ describe("admin checkbox", () => {
   const blank = { indexFilename: "", defaultType: "", defaultExtension: "", siteTitle: "" };
 
   function post(checked: boolean): Promise<Response> {
-    const pairs = [...Object.entries(blank), ["convertWikilinks", "off"]];
-    if (checked) pairs.push(["convertWikilinks", "on"]);
+    const pairs = [...Object.entries(blank), ["convertObsidianMarkdown", "off"]];
+    if (checked) pairs.push(["convertObsidianMarkdown", "on"]);
     return createApp(config).fetch(
       new Request("http://internal/admin", {
         method: "POST",
@@ -211,13 +211,13 @@ describe("admin checkbox", () => {
   it("round-trips the setting through the host's config.json", async () => {
     put("vault.test/config.json", {});
     put("default/config.json", { admin: { enabled: true, username: "andrew", password: "plainpass" } });
-    expect(await page()).toContain('<input name="convertWikilinks" type="checkbox">');
+    expect(await page()).toContain('<input name="convertObsidianMarkdown" type="checkbox">');
 
     expect((await post(false)).status).toBe(303);
-    expect(own()).not.toHaveProperty("convertWikilinks");
+    expect(own()).not.toHaveProperty("convertObsidianMarkdown");
 
     await post(true);
-    expect(own()).toMatchObject({ convertWikilinks: true });
-    expect(await page()).toContain('<input name="convertWikilinks" type="checkbox" checked>');
+    expect(own()).toMatchObject({ convertObsidianMarkdown: true });
+    expect(await page()).toContain('<input name="convertObsidianMarkdown" type="checkbox" checked>');
   });
 });

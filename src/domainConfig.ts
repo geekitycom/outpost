@@ -32,7 +32,7 @@ export interface DomainConfig {
   /** Whether a Markdown note without its own say is public or private. */
   defaultVisibility?: Visibility;
   /** Turn wikilinks into standard Markdown links in raw Markdown responses. */
-  convertWikilinks?: boolean;
+  convertObsidianMarkdown?: boolean;
   /** The optional admin page, merged down the cascade field by field. */
   admin?: AdminConfig;
   /** The optional WebDAV endpoint, merged down the cascade field by field. */
@@ -101,7 +101,7 @@ export interface EffectiveConfig extends Config {
   siteTitle?: string;
   directoryListing?: boolean;
   defaultVisibility?: Visibility;
-  convertWikilinks?: boolean;
+  convertObsidianMarkdown?: boolean;
 }
 
 /** The domain config file name; never served to clients (§3.2). */
@@ -167,8 +167,8 @@ export function loadDomainConfig(domainFolder: string): DomainConfig {
     config.defaultVisibility = obj.defaultVisibility;
   }
 
-  if (typeof obj.convertWikilinks === "boolean") {
-    config.convertWikilinks = obj.convertWikilinks;
+  if (typeof obj.convertObsidianMarkdown === "boolean") {
+    config.convertObsidianMarkdown = obj.convertObsidianMarkdown;
   }
 
   const admin = readAdmin(obj.admin);
@@ -325,7 +325,7 @@ function resolveAuth(admin: AdminConfig): BasicAuthPolicy | undefined {
  * `admin.password`. `webdav` holds the host's own WebDAV keys: each one it
  * lacks is removed from the file's `webdav` block (other keys in the block
  * stay), and a block left empty is removed. `directoryListing`,
- * `defaultVisibility`, and `convertWikilinks`, when given, set their keys; left
+ * `defaultVisibility`, and `convertObsidianMarkdown`, when given, set their keys; left
  * out, a key is untouched.
  *
  * Throws, writing nothing, when the existing file is unreadable, invalid JSON,
@@ -340,13 +340,13 @@ export function writeDomainSettings(
     webdav,
     directoryListing,
     defaultVisibility,
-    convertWikilinks,
+    convertObsidianMarkdown,
   }: {
     passwordHash?: string;
     webdav?: WebdavConfig;
     directoryListing?: boolean;
     defaultVisibility?: Visibility;
-    convertWikilinks?: boolean;
+    convertObsidianMarkdown?: boolean;
   } = {},
 ): void {
   const file = join(domainFolder, CONFIG_FILENAME);
@@ -360,7 +360,7 @@ export function writeDomainSettings(
   }
   if (directoryListing !== undefined) obj.directoryListing = directoryListing;
   if (defaultVisibility !== undefined) obj.defaultVisibility = defaultVisibility;
-  if (convertWikilinks !== undefined) obj.convertWikilinks = convertWikilinks;
+  if (convertObsidianMarkdown !== undefined) obj.convertObsidianMarkdown = convertObsidianMarkdown;
   if (passwordHash !== undefined) {
     const admin = isPlainObject(obj.admin) ? obj.admin : {};
     admin.passwordHash = passwordHash;
@@ -454,8 +454,8 @@ export function effectiveConfig(
   if (domain.defaultVisibility !== undefined) {
     eff.defaultVisibility = domain.defaultVisibility;
   }
-  if (domain.convertWikilinks !== undefined) {
-    eff.convertWikilinks = domain.convertWikilinks;
+  if (domain.convertObsidianMarkdown !== undefined) {
+    eff.convertObsidianMarkdown = domain.convertObsidianMarkdown;
   }
   return eff;
 }

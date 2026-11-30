@@ -3,7 +3,7 @@
 Outpost renders Obsidian-style `[[wikilinks]]` in Markdown pages, so a vault
 synced into a domain folder (for example over WebDAV) publishes with working
 links. This is always on. `[[` has no other meaning in Markdown. The raw
-source (`?format=md`) is served unchanged unless you turn on
+source (`?format=md`) keeps its wikilinks unless you turn on
 [raw Markdown conversion](#raw-markdown-output). Wikilinks inside code spans
 and fenced code blocks stay literal.
 
@@ -15,7 +15,7 @@ and fenced code blocks stay literal.
 | `[[Note\|text]]`              | A link showing `text`.                                  |
 | `[[Note#Heading]]`            | A link to that heading, showing `Note > Heading`.       |
 | `[[#Heading]]`                | A link to a heading on the same page.                   |
-| `[[Note#^block]]`             | A link to the note. Block anchors are not supported.    |
+| `[[Note#^block]]`             | A link to that [block](obsidian-syntax.md#block-ids), showing `Note > ^block`. |
 | `[[folder/Note]]`             | A link to a note in that folder.                        |
 | `[[/Note]]`                   | A link to `Note` at the vault root only.                |
 | `[[./Note]]`, `[[../Note]]`   | A link relative to the current page's folder.           |
@@ -86,17 +86,10 @@ Obsidian matches headings by their text with formatting removed. Outpost's
 ## Raw Markdown output
 
 Other Markdown tools do not understand wikilinks. A reader such as
-[mdbrowse](https://md.geekity.com) fetches a note's raw Markdown and follows
-standard Markdown links. To give such tools working links, set
-`"convertWikilinks": true` in `config.json`, or select **Convert wikilinks to
-Markdown links in raw Markdown** on the [admin page](admin.md). The key
-[merges down the cascade](configuration.md#how-settings-merge). The default is
-`false`.
-
-With the setting on, the raw Markdown response (`?format=md`,
-`?format=markdown`, or `Accept: text/markdown`) has each wikilink replaced.
-Every other byte of the file is unchanged, including front matter, code spans,
-code blocks, and line endings. The `Content-Type` is still `text/markdown`.
+[mdbrowse](https://md.geekity.com) or BonBon fetches a note's raw Markdown and
+follows standard Markdown links. To give such tools working links, turn on
+[`convertObsidianMarkdown`](obsidian-syntax.md#raw-markdown-output). With the
+setting on, the raw Markdown response has each wikilink replaced:
 
 | You write | The raw Markdown has |
 |-----------|----------------------|
@@ -125,5 +118,4 @@ code blocks, and line endings. The `Content-Type` is still `text/markdown`.
 ## Not supported
 
 - Transclusion: `![[Note]]` renders as a link, not the note's content.
-- Block anchors: `[[Note#^id]]` opens the note at the top.
 - Wikilinks in OPML outlines.

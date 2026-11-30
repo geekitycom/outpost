@@ -42,7 +42,7 @@ wrong type.
 | `defaultType` | The Content-Type for files with no extension. Overrides `OUTPOST_DEFAULT_TYPE`. |
 | `defaultExtension` | Serve a file with no extension as if it had this extension. For example, `md` renders such files as Markdown. Outpost removes leading dots and lowercases the value. A real extension always wins. For files with no extension, this takes precedence over `defaultType`. |
 | `directoryListing` | `true` lists a folder that has no index file instead of returning 404. The default is `false`. See [Directory listings](domains.md#directory-listings). |
-| `convertWikilinks` | `true` replaces each wikilink with a standard Markdown link in raw Markdown responses (`?format=md` or `Accept: text/markdown`). The default is `false`. See [Raw Markdown output](wikilinks.md#raw-markdown-output). |
+| `convertObsidianMarkdown` | `true` rewrites Obsidian syntax as standard Markdown in raw Markdown responses (`?format=md` or `Accept: text/markdown`): wikilinks become links, highlights become bold, callouts become plain blockquotes, and block ids are removed. The default is `false`. See [Raw Markdown output](obsidian-syntax.md#raw-markdown-output). |
 | `defaultVisibility` | `"public"` or `"private"`: whether a Markdown note whose front matter does not decide is served. The default is `"public"`. See [Front matter and private notes](visibility.md). |
 | `admin` | An object that turns on the [admin page](admin.md#settings) for the domain. It also holds the login that WebDAV uses. |
 | `webdav` | An object that turns on [WebDAV](webdav.md#settings) for the domain. |

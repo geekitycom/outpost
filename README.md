@@ -26,6 +26,10 @@ What you get:
 - Each Markdown note is an HTML page, wrapped in a template that you can change.
 - `[[Wikilinks]]` and `![[image embeds]]` work, and resolve to the same note
   Obsidian would open.
+- Callouts, `==highlights==`, and `[[Note#^block]]` links render as they do in
+  Obsidian.
+- `%%Comments%%` stay private. The site never shows them, in HTML or in raw
+  Markdown.
 - A folder without an `index.md` shows a list of its notes and subfolders.
 - The `.obsidian/` folder and every other name that starts with `.` or `_` stay
   private. The public site never serves them.
@@ -106,6 +110,8 @@ value with `pnpm hash-password`, or with
   pages, raw-source requests, caching, and template overrides.
 - [Obsidian wikilinks](docs/wikilinks.md): supported `[[link]]` syntax and how
   Outpost picks the target note.
+- [Obsidian syntax](docs/obsidian-syntax.md): comments and the other syntax
+  Obsidian adds to Markdown.
 - [Front matter and private notes](docs/visibility.md): how front matter is
   handled and how to keep notes off the public site.
 - [Configuration](docs/configuration.md): every environment variable and every

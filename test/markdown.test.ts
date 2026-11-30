@@ -138,10 +138,14 @@ describe("renderMarkdownPage wikilinks", () => {
     expect(html).toContain('<a class="wikilink" href="#next-steps">Next Steps</a>');
   });
 
-  it("links a block reference to the page", () => {
+  it("links a block reference to the block's id", () => {
     expect(render("[[Note#^abc123]]")).toContain(
-      '<a class="wikilink" href="/Note.md">Note</a>',
+      '<a class="wikilink" href="/Note.md#^abc123">Note &gt; ^abc123</a>',
     );
+    const html = render("A paragraph. ^para-1\n\nSee [[#^para-1]] and [[#^para-1|above]].");
+    expect(html).toContain('<p id="^para-1">A paragraph.</p>');
+    expect(html).toContain('<a class="wikilink" href="#^para-1">^para-1</a>');
+    expect(html).toContain('<a class="wikilink" href="#^para-1">above</a>');
   });
 
   it("takes the escaped pipe inside a table as the alias separator", () => {

@@ -82,7 +82,7 @@ interface WebdavForm {
 }
 
 /**
- * `webdav`, `directoryListing`, `defaultVisibility`, and `convertWikilinks`
+ * `webdav`, `directoryListing`, `defaultVisibility`, and `convertObsidianMarkdown`
  * are undefined when the form lacks that field (an older template).
  */
 interface Submitted {
@@ -90,7 +90,7 @@ interface Submitted {
   webdav: WebdavForm | undefined;
   directoryListing: boolean | undefined;
   defaultVisibility: Visibility | undefined;
-  convertWikilinks: boolean | undefined;
+  convertObsidianMarkdown: boolean | undefined;
 }
 type FormResult =
   | (Submitted & { ok: true; password: string | undefined })
@@ -154,7 +154,7 @@ export async function handleAdmin(
         form.password === undefined ? undefined : await hashPassword(form.password),
       webdav: form.webdav && webdavToWrite(form.webdav, layers),
       directoryListing: checkboxToWrite("directoryListing", form.directoryListing, layers),
-      convertWikilinks: checkboxToWrite("convertWikilinks", form.convertWikilinks, layers),
+      convertObsidianMarkdown: checkboxToWrite("convertObsidianMarkdown", form.convertObsidianMarkdown, layers),
       defaultVisibility: defaultVisibilityToWrite(form.defaultVisibility, layers),
     });
   } catch (err) {
@@ -258,7 +258,7 @@ function webdavToWrite(form: WebdavForm, { own, inherited }: Layers): WebdavConf
 
 /** A top-level checkbox's key after a save, by the same rule as {@link webdavToWrite}. */
 function checkboxToWrite(
-  key: "directoryListing" | "convertWikilinks",
+  key: "directoryListing" | "convertObsidianMarkdown",
   checked: boolean | undefined,
   { own, inherited }: Layers,
 ): boolean | undefined {
@@ -325,7 +325,7 @@ function parseForm(body: Record<string, unknown>): FormResult {
   const checkbox = (name: string) =>
     typeof body[name] === "string" ? body[name] === "on" : undefined;
   const directoryListing = checkbox("directoryListing");
-  const convertWikilinks = checkbox("convertWikilinks");
+  const convertObsidianMarkdown = checkbox("convertObsidianMarkdown");
   const visibility = body.defaultVisibility;
   const defaultVisibility =
     visibility === "public" || visibility === "private" ? visibility : undefined;
@@ -336,7 +336,7 @@ function parseForm(body: Record<string, unknown>): FormResult {
     webdav,
     directoryListing,
     defaultVisibility,
-    convertWikilinks,
+    convertObsidianMarkdown,
     error,
   });
   if (missing.length > 0) return fail(`Missing form fields: ${missing.join(", ")}.`);
@@ -368,7 +368,7 @@ function parseForm(body: Record<string, unknown>): FormResult {
       webdav,
       directoryListing,
       defaultVisibility,
-      convertWikilinks,
+      convertObsidianMarkdown,
       password: undefined,
     };
   }
@@ -382,7 +382,7 @@ function parseForm(body: Record<string, unknown>): FormResult {
     webdav,
     directoryListing,
     defaultVisibility,
-    convertWikilinks,
+    convertObsidianMarkdown,
     password,
   };
 }
@@ -437,7 +437,7 @@ function renderForm(
     })),
     directoryListing: state.directoryListing ?? merged.directoryListing === true,
     defaultVisibility: state.defaultVisibility ?? merged.defaultVisibility ?? "public",
-    convertWikilinks: state.convertWikilinks ?? merged.convertWikilinks === true,
+    convertObsidianMarkdown: state.convertObsidianMarkdown ?? merged.convertObsidianMarkdown === true,
     webdav: {
       enabled: state.webdav?.enabled ?? merged.webdav?.enabled === true,
       path: state.webdav?.path ?? own.webdav?.path ?? "",

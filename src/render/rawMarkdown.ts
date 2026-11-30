@@ -1,104 +1,90 @@
-import { Marked, type Token, type Tokens } from "marked";
 import { splitFrontMatter } from "../frontMatter.js";
-import {
-  viewWikilink,
-  WIKILINK_TOKENIZER,
-  type Wikilink,
-  type WikilinkView,
-} from "../wikilinks.js";
+import { viewWikilink, type Wikilink, type WikilinkView } from "../wikilinks.js";
+import { calloutTitle, obsidianLexer, type CalloutToken } from "./obsidian.js";
+import { placeTokens, type PlacedToken } from "./sourceMap.js";
 
-const lexer = new Marked({ extensions: [WIKILINK_TOKENIZER] });
-
-/** A wikilink's place in the source: `[start, end)` offsets. */
-interface Span {
+/** Replace `body[start, end)` with `text`. */
+interface Edit {
   start: number;
   end: number;
-  link: Wikilink;
+  text: string;
 }
 
 /**
- * Replace each wikilink in a Markdown source with a standard Markdown link or
- * image, leaving every other byte as it was. Links are found with the same
- * tokenizer the HTML renderer uses, so front matter, code spans, and code
- * blocks stay literal. `resolve` maps a target to a vault-relative path;
- * `origin` (`https://host`) makes site paths absolute.
+ * Rewrite Obsidian syntax in a Markdown source as standard Markdown, leaving
+ * every other byte as it was:
+ *
+ * - a wikilink becomes a Markdown link or image;
+ * - `==text==` becomes `**text**`;
+ * - a callout's `[!type] Title` line becomes `**Title**`, leaving a plain
+ *   blockquote;
+ * - a block id marker (` ^id`) is removed.
+ *
+ * Syntax is found with the tokenizers the HTML renderer uses, so front
+ * matter, code spans, and code blocks stay literal. `resolve` maps a target
+ * to a vault-relative path; `origin` (`https://host`) makes site paths
+ * absolute.
  */
-export function convertWikilinks(
+export function convertObsidianMarkdown(
   source: string,
   resolve: (target: string) => string | undefined,
   origin: string,
 ): string {
   const { body } = splitFrontMatter(source);
-  const bodyStart = source.length - body.length;
-  // Marked lexes with CRLF and CR turned into LF; map its offsets back.
-  const normalized = body.replace(/\r\n|\r/g, "\n");
-  const removedAt: number[] = [];
-  for (let i = body.indexOf("\r\n"); i >= 0; i = body.indexOf("\r\n", i + 2)) {
-    removedAt.push(i - removedAt.length);
-  }
-  const toSource = (offset: number) =>
-    bodyStart + offset + removedAt.filter((at) => at < offset).length;
-
-  const spans: Span[] = [];
-  collect(lexer.lexer(normalized), normalized, 0, normalized.length, spans);
-
-  let out = "";
+  const edits = placeTokens(body, obsidianLexer)
+    .flatMap((placed) => editsFor(placed, body, resolve, origin))
+    .sort((a, b) => a.start - b.start || a.end - b.end);
+  let out = source.slice(0, source.length - body.length);
   let cursor = 0;
-  for (const span of spans) {
-    const start = toSource(span.start);
-    out += source.slice(cursor, start) + toMarkdown(viewWikilink(span.link, resolve), origin);
-    cursor = toSource(span.end);
+  for (const edit of edits) {
+    out += body.slice(cursor, edit.start) + edit.text;
+    cursor = edit.end;
   }
-  return out + source.slice(cursor);
+  return out + body.slice(cursor);
 }
 
-/**
- * Find each wikilink token's offsets in `src` by locating every token's `raw`
- * in order, between `from` and `limit`. Container tokens hold children whose
- * `raw` lost the container's markup (a blockquote's `>`); when a token's
- * `raw` is not found, its children are searched from the same place.
- */
-function collect(
-  tokens: readonly Token[],
-  src: string,
-  from: number,
-  limit: number,
-  out: Span[],
-): void {
-  let cursor = from;
-  for (const token of tokens) {
-    const { at, length } = locate(token.raw, src, cursor);
-    const found = at >= 0 && at + length <= limit;
-    if (found && token.type === "wikilink") {
-      out.push({ start: at, end: at + length, link: token["link"] as Wikilink });
+function editsFor(
+  { token, start, end }: PlacedToken,
+  body: string,
+  resolve: (target: string) => string | undefined,
+  origin: string,
+): Edit[] {
+  switch (token.type) {
+    case "wikilink": {
+      const view = viewWikilink(token["link"] as Wikilink, resolve);
+      return [{ start, end, text: toMarkdown(view, origin) }];
     }
-    const start = found ? at : cursor;
-    const end = found ? at + length : limit;
-    collect(children(token), src, start, end, out);
-    if (found) cursor = end;
+    case "highlight":
+      return [
+        { start, end: start + 2, text: "**" },
+        { start: end - 2, end, text: "**" },
+      ];
+    case "blockId":
+      return [{ start, end, text: "" }];
+    case "callout":
+      return calloutEdits(token as CalloutToken, body, start);
+    default:
+      return [];
   }
 }
 
 /**
- * Where `raw` next occurs in `src` from `cursor`, or `at: -1`. A table cell's
- * tokens arrive with `\|` unescaped to `|`, so that spelling is tried too.
+ * Turn a callout's `[!type]+ Title` line into `**Title**`. The title's own
+ * Markdown is kept between the new `**`, so links in it are still converted.
  */
-function locate(raw: string, src: string, cursor: number): { at: number; length: number } {
-  for (const text of new Set([raw, raw.replaceAll("|", "\\|")])) {
-    const at = text === "" ? -1 : src.indexOf(text, cursor);
-    if (at >= 0) return { at, length: text.length };
+function calloutEdits(token: CalloutToken, body: string, from: number): Edit[] {
+  const at = body.indexOf(token.header, from);
+  if (at < 0) return [];
+  const headerEnd = at + token.header.length;
+  if (token.title === "") {
+    return [{ start: at, end: headerEnd, text: `**${escapeText(calloutTitle(token))}**` }];
   }
-  return { at: -1, length: 0 };
-}
-
-/** The tokens nested in `token`, in source order. */
-function children(token: Token): Token[] {
-  if (token.type === "list") return (token as Tokens.List).items;
-  if (token.type === "table") {
-    const { header, rows } = token as Tokens.Table;
-    return [...header, ...rows.flat()].flatMap((cell) => cell.tokens);
-  }
-  return "tokens" in token && Array.isArray(token.tokens) ? token.tokens : [];
+  const titleStart = at + token.header.indexOf(token.title, token.header.indexOf("]") + 1);
+  const titleEnd = titleStart + token.title.length;
+  return [
+    { start: at, end: titleStart, text: "**" },
+    { start: titleEnd, end: titleEnd, text: "**" },
+  ];
 }
 
 function toMarkdown(view: WikilinkView, origin: string): string {

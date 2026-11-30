@@ -1,16 +1,22 @@
 import { readFile } from "node:fs/promises";
 import { basename, extname, relative, sep } from "node:path";
-import { Marked, marked, type Tokens } from "marked";
+import { Marked, marked, type Token, type Tokens } from "marked";
 import type { EffectiveConfig } from "../domainConfig.js";
 import { splitFrontMatter } from "../frontMatter.js";
 import type { ServeRequest } from "../serve.js";
-import { convertWikilinks } from "./rawMarkdown.js";
+import {
+  calloutTitle,
+  OBSIDIAN_TOKENIZERS,
+  stripComments,
+  trailingBlockId,
+  type CalloutToken,
+} from "./obsidian.js";
+import { convertObsidianMarkdown } from "./rawMarkdown.js";
 import { vaultFiles } from "../vault.js";
 import {
   resolveWikilink,
   slugify,
   viewWikilink,
-  WIKILINK_TOKENIZER,
   type Wikilink,
 } from "../wikilinks.js";
 import {
@@ -26,8 +32,9 @@ import {
  *
  * Content negotiation, mirroring `.opml`: when the request asks for raw
  * Markdown (`Accept: text/markdown`, or `?format=md` / `?format=markdown`), the
- * source is returned as `text/markdown` instead of the rendered page: untouched,
- * or with wikilinks turned into Markdown links when `convertWikilinks` is on.
+ * source is returned as `text/markdown` instead of the rendered page: the file
+ * without its `%%comments%%`, and with wikilinks turned into Markdown links
+ * when `convertObsidianMarkdown` is on.
  *
  * `roots` are the resolution roots to search for a `_templates/markdown.eta`
  * override; the embedded fallback is used when none supply one. `root` is the
@@ -40,7 +47,8 @@ export async function renderMarkdown(
   roots: string[] = [],
   root?: string,
 ): Promise<Response> {
-  const source = await readFile(filePath, "utf8");
+  // Comments are the author's private notes: no response ever carries them.
+  const source = stripComments(await readFile(filePath, "utf8"));
   const vault: Vault | undefined =
     root === undefined
       ? undefined
@@ -51,8 +59,8 @@ export async function renderMarkdown(
 
   if (wantsRawMarkdown(request)) {
     const body =
-      config.convertWikilinks === true
-        ? convertWikilinks(source, vaultResolver(vault), request.origin ?? "")
+      config.convertObsidianMarkdown === true
+        ? convertObsidianMarkdown(source, vaultResolver(vault), request.origin ?? "")
         : source;
     return new Response(body, {
       status: 200,
@@ -154,9 +162,14 @@ function vaultResolver(vault: Vault | undefined): (target: string) => string | u
 }
 
 /**
- * A Marked instance for one page: headings get unique ids, and wikilinks
- * render as links into `vault`. Per page because heading ids dedupe within it.
- * The vault's file list is read only when the page has a wikilink.
+ * A Marked instance for one page: headings get unique ids, wikilinks render
+ * as links into `vault`, and the rest of Obsidian's syntax renders as HTML.
+ * Per page because heading ids dedupe within it. The vault's file list is
+ * read only when the page has a wikilink.
+ *
+ * A paragraph or list item that ends in a block id marker (` ^id`) gets the
+ * HTML id `^id`, which `[[Note#^id]]` links to. Heading ids never hold `^`,
+ * so the two cannot clash.
  */
 function pageMarked(vault: Vault | undefined): Marked {
   const usedIds = new Set<string>();
@@ -174,11 +187,43 @@ function pageMarked(vault: Vault | undefined): Marked {
         usedIds.add(id);
         return `<h${depth} id="${escapeHtml(id)}">${html}</h${depth}>\n`;
       },
+      paragraph({ tokens }: Tokens.Paragraph) {
+        return `<p${blockIdAttribute(tokens)}>${this.parser.parseInline(tokens)}</p>\n`;
+      },
+      listitem(item: Tokens.ListItem) {
+        // A loose item's text is a paragraph, which carries the id itself.
+        const text = item.tokens.find((t) => t.type === "text") as Tokens.Text | undefined;
+        return `<li${blockIdAttribute(text?.tokens)}>${this.parser.parse(item.tokens)}</li>\n`;
+      },
     },
     extensions: [
+      ...OBSIDIAN_TOKENIZERS,
       {
-        ...WIKILINK_TOKENIZER,
+        name: "wikilink",
         renderer: (token) => renderWikilink(token["link"] as Wikilink, resolve),
+      },
+      {
+        name: "highlight",
+        renderer(token) {
+          return `<mark>${this.parser.parseInline(token["tokens"] as Token[])}</mark>`;
+        },
+      },
+      { name: "blockId", renderer: () => "" },
+      {
+        name: "callout",
+        renderer(token) {
+          const callout = token as CalloutToken;
+          const kind = escapeHtml(callout.kind);
+          const title = callout.title
+            ? this.parser.parseInline(callout.titleTokens)
+            : escapeHtml(calloutTitle(callout));
+          const content = `<div class="callout-content">\n${this.parser.parse(callout.tokens)}</div>`;
+          if (callout.fold === "") {
+            return `<div class="callout" data-callout="${kind}"><div class="callout-title">${title}</div>${content}</div>\n`;
+          }
+          const open = callout.fold === "+" ? " open" : "";
+          return `<details class="callout" data-callout="${kind}"${open}><summary class="callout-title">${title}</summary>${content}</details>\n`;
+        },
       },
     ],
   });
@@ -200,6 +245,12 @@ function renderWikilink(
   const text = escapeHtml(view.text);
   if (view.href === undefined) return `<span class="wikilink unresolved">${text}</span>`;
   return `<a class="wikilink" href="${escapeHtml(view.href)}">${text}</a>`;
+}
+
+/** ` id="^x"` when `tokens` end with the block id marker `^x`, else nothing. */
+function blockIdAttribute(tokens: readonly Token[] | undefined): string {
+  const id = trailingBlockId(tokens);
+  return id === undefined ? "" : ` id="^${escapeHtml(id)}"`;
 }
 
 function escapeHtml(text: string): string {

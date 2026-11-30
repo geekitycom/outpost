@@ -390,22 +390,21 @@ function cellMarkdown(value: Value, row: Note, vault: Vault, origin: string): st
 }
 
 /**
- * The list as Markdown lines, as {@link listHtml} draws it. Unmarked items
- * are paragraphs, since a Markdown list always has markers.
+ * The list as Markdown lines, as {@link listHtml} draws it. A Markdown list
+ * always has markers, so an unmarked list is bulleted.
  */
 function listMarkdown(layout: ListLayout, cells: string[][]): string[] {
   const lines: string[] = [];
   for (const [i, [first = "", ...rest]] of cells.entries()) {
-    const marker = { bullets: "- ", numbers: `${i + 1}. `, none: "" }[layout.markers];
+    const marker = layout.markers === "numbers" ? `${i + 1}. ` : "- ";
     const props = rest.filter((cell) => cell !== "");
     if (layout.indentProperties) {
       lines.push(`${marker}${first}`, ...props.map((cell) => `${" ".repeat(marker.length)}- ${cell}`));
     } else {
       lines.push(`${marker}${[first, ...props].filter((cell) => cell !== "").join(inline(layout.separator))}`);
     }
-    if (layout.markers === "none") lines.push("");
   }
-  if (layout.markers !== "none") lines.push("");
+  lines.push("");
   return lines;
 }
 

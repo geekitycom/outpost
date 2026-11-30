@@ -122,7 +122,20 @@ describe("list views", () => {
     expect(html).toContain(
       '<ul class="base-list base-list-plain">\n<li><a href="/books/Dune.md">Dune</a><span class="base-list-separator"> | </span>9</li>',
     );
-    expect(await rawSection("/b.base", "L")).toBe("## L\n\n[Dune](http://vault.test/books/Dune.md) \\| 9\n");
+    // Markdown has no unmarked list, so the raw form keeps bullets.
+    expect(await rawSection("/b.base", "L")).toBe("## L\n\n- [Dune](http://vault.test/books/Dune.md) \\| 9\n");
+  });
+
+  it("writes a list view with no options as one bullet line per note in raw Markdown", async () => {
+    put("b.base", base("  - type: list\n    name: L\n"));
+    expect(await rawSection("/b.base", "L")).toBe(
+      "## L\n\n" +
+        "- [Dune](http://vault.test/books/Dune.md)\n" +
+        "- [Emma](http://vault.test/books/Emma.md)\n" +
+        "- [Neuromancer](http://vault.test/books/Neuromancer.md)\n" +
+        "- [Ulysses](http://vault.test/books/Ulysses.md)\n" +
+        "- [Walden](http://vault.test/books/Walden.md)\n",
+    );
   });
 
   it("groups items into one list per value", async () => {

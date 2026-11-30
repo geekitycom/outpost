@@ -277,10 +277,11 @@ The title is a `#` heading, each view is a `##` heading, and each group is a
 `###` heading. Each view type is written like this:
 
 - A table is a GFM table.
-- A list is a Markdown list, numbered when `markers` is `numbers`. With
-  `indentProperties`, the other properties are nested `-` items. Otherwise they
-  follow on the same line, between separators. With `markers: none`, each item
-  is a paragraph of its own.
+- A list is a Markdown list with one `-` item per note. It is numbered only
+  when `markers` is `numbers`. Markdown has no unmarked list, so
+  `markers: none` also gets `-` bullets. With `indentProperties`, the other
+  properties are nested `-` items. Otherwise they follow on the same line,
+  between separators.
 - Each card is a `###` heading that holds the title, or `####` in a group. The
   cover image follows as a Markdown image, then one `- Label: value` line per
   property. A hex color cover has no Markdown form, so it is left out.

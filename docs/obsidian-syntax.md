@@ -163,8 +163,8 @@ Obsidian does:
 - Nothing marks where the embedded content starts or ends. A heading or a
   note's `# Title` usually says where it came from, and an extra line per
   embed would read as part of the text.
-- A base embed becomes the base's views as Markdown tables, without the base's
-  `#` title.
+- A base embed becomes the base's views as Markdown tables, lists, and cards,
+  without the base's `#` title.
 - An embed in other text, inside a blockquote, callout, or list, or one the
   page would show as a link, becomes a link or text, as in the table in
   [wikilinks](wikilinks.md#raw-markdown-output).

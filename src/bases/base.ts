@@ -16,9 +16,40 @@ export interface SortKey {
   descending: boolean;
 }
 
+/** How a list view marks its items: `markers` in the `.base` file. */
+export type ListMarkers = "bullets" | "numbers" | "none";
+
+/** A `list` view's options. The first `order` property is each item's primary text. */
+export interface ListLayout {
+  kind: "list";
+  markers: ListMarkers;
+  /** `indentProperties`: the other properties as nested items, not inline. */
+  indentProperties: boolean;
+  /** `separator`: between inline properties. */
+  separator: string;
+}
+
+/** A `cards` view's options. The first `order` property is each card's title. */
+export interface CardsLayout {
+  kind: "cards";
+  /** `image`: the property id that holds each card's cover image. */
+  image: string | undefined;
+  /** `imageFit`: `cover` crops to fill, `contain` fits the whole image. */
+  imageFit: "cover" | "contain";
+  /** `imageAspectRatio`: cover height divided by width. */
+  imageAspectRatio: number;
+  /** `cardSize`: the smallest card width in pixels. */
+  cardSize: number;
+}
+
+/** A view drawn as a list or as cards; every other type is drawn as a table. */
+export type Layout = ListLayout | CardsLayout;
+
 export interface View {
-  /** As written; renderers fall back to a table for any type but `table`. */
+  /** As written; `table`, `map`, and unknown types are drawn as a table. */
   type: string;
+  /** Set only for the types not drawn as a table. */
+  layout?: Layout;
   name: string;
   filters: Filter | undefined;
   /** Property ids, one column each. */
@@ -78,8 +109,11 @@ function parseView(value: unknown, index: number): View {
   const sort = value.sort ?? [];
   if (!Array.isArray(sort)) throw new BaseSyntaxError(`${where}.sort must be a list`);
   const limit = value.limit;
+  const type = typeof value.type === "string" ? value.type : "table";
+  const layout = parseLayout(type, value);
   return {
-    type: typeof value.type === "string" ? value.type : "table",
+    type,
+    ...(layout && { layout }),
     name: value.name === undefined || value.name === null ? `View ${index + 1}` : String(value.name),
     filters: parseFilter(value.filters, `${where}.filters`),
     order: order.map(String),
@@ -87,6 +121,37 @@ function parseView(value: unknown, index: number): View {
     limit: typeof limit === "number" && limit > 0 ? Math.floor(limit) : undefined,
     groupBy: value.groupBy === undefined || value.groupBy === null ? undefined : parseSortKey(value.groupBy, `${where}.groupBy`),
   };
+}
+
+/**
+ * A list or cards view's options; unknown or malformed values take the
+ * defaults Obsidian uses: comma separators, square images, and
+ * 200px cards.
+ */
+function parseLayout(type: string, value: Record<string, unknown>): Layout | undefined {
+  if (type === "list") {
+    const markers = value.markers;
+    return {
+      kind: "list",
+      markers: markers === "numbers" || markers === "none" ? markers : "bullets",
+      indentProperties: value.indentProperties === true,
+      separator: typeof value.separator === "string" ? value.separator : ", ",
+    };
+  }
+  if (type === "cards") {
+    return {
+      kind: "cards",
+      image: typeof value.image === "string" && value.image !== "" ? value.image : undefined,
+      imageFit: value.imageFit === "contain" ? "contain" : "cover",
+      imageAspectRatio: positive(value.imageAspectRatio) ?? 1,
+      cardSize: positive(value.cardSize) ?? 200,
+    };
+  }
+  return undefined;
+}
+
+function positive(value: unknown): number | undefined {
+  return typeof value === "number" && Number.isFinite(value) && value > 0 ? value : undefined;
 }
 
 /** `{property, direction}`; some vaults write `column` for `property`. */

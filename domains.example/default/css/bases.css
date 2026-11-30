@@ -1,6 +1,7 @@
-/* Obsidian Bases page layout, on top of base.css. One section per view, each
-   a table of notes. Base bits (font-family, color/background, links, inline
-   `code`) live in base.css. */
+/* Obsidian Bases page layout, on top of base.css. One section per view: a
+   table, a list, or a grid of cards. Base bits (font-family, color/background,
+   links, inline `code`) live in base.css. markdown.css repeats the list and
+   card rules for bases embedded in notes. */
 body { line-height: 1.6; padding: 2rem 1rem; }
 main { max-width: 52rem; margin: 0 auto; }
 h1, h2, h3 { line-height: 1.25; font-weight: 600; margin: 1.5em 0 0.5em; }
@@ -13,7 +14,35 @@ th { font-weight: 600; color: #59636e; font-size: 0.9em; }
 tr.empty td { color: #59636e; font-style: italic; }
 .base-warning, .base-view-type { color: #59636e; font-size: 0.9em; margin: 0 0 0.75em; }
 .base-error { color: #d1242f; }
+/* List views: the first property, then the others inline or nested. */
+.base-list { margin: 0 0 1em; padding-left: 1.5em; }
+.base-list li { margin: 0.15em 0; }
+.base-list ul { margin: 0.1em 0 0.3em; padding-left: 1.25em; color: #59636e; }
+.base-list-plain { list-style: none; padding-left: 0; }
+.base-list-plain ul { list-style: none; }
+.base-list-separator { color: #59636e; white-space: pre; }
+.base-empty { color: #59636e; font-style: italic; }
+/* Cards views: cardSize, imageAspectRatio, and imageFit arrive as the
+   --base-card-* custom properties on each grid. */
+.base-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(var(--base-card-size, 200px), 100%), 1fr));
+  gap: 1rem;
+  margin: 0 0 1em;
+}
+.base-card { border: 1px solid #d1d9e0; border-radius: 8px; overflow: hidden; background: #f6f8fa; }
+.base-card-cover { aspect-ratio: var(--base-card-aspect, 1 / 1); background: #eaeef2; }
+.base-card-cover img { display: block; width: 100%; height: 100%; object-fit: var(--base-card-fit, cover); }
+.base-card-body { padding: 0.6em 0.75em 0.75em; }
+.base-card-title { font-weight: 600; overflow-wrap: anywhere; }
+.base-card dl { margin: 0.4em 0 0; font-size: 0.875em; }
+.base-card dl div { display: flex; gap: 0.5em; margin-top: 0.15em; }
+.base-card dt { color: #59636e; flex: none; }
+.base-card dd { margin: 0; overflow-wrap: anywhere; }
 @media (prefers-color-scheme: dark) {
   h1, th, td { border-bottom-color: #3d444d; }
   th, tr.empty td, .base-warning, .base-view-type { color: #9198a1; }
+  .base-list ul, .base-list-separator, .base-empty, .base-card dt { color: #9198a1; }
+  .base-card { border-color: #3d444d; background: #151b23; }
+  .base-card-cover { background: #212830; }
 }

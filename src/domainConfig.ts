@@ -1,5 +1,14 @@
-import { readFileSync } from "node:fs";
+import {
+  mkdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
+import { randomBytes } from "node:crypto";
 import { join } from "node:path";
+import type { BasicAuthPolicy, Credential } from "./auth.js";
 import type { Config } from "./config.js";
 
 /**
@@ -17,7 +26,41 @@ export interface DomainConfig {
   defaultExtension?: string;
   /** Fallback page title for the Markdown/OPML wrappers when the document has none. */
   siteTitle?: string;
+  /** The optional admin page, merged down the cascade field by field. */
+  admin?: AdminConfig;
 }
+
+/**
+ * The raw `admin` block of one or more merged `config.json` files. Every field
+ * is optional; {@link resolveAdmin} decides whether the result is usable.
+ */
+export interface AdminConfig {
+  /** Only a real `true` enables the page. */
+  enabled?: boolean;
+  /** URL path of the admin page; defaults to `/admin`. */
+  path?: string;
+  username?: string;
+  /**
+   * From `passwordHash` or, failing that, plaintext `password` in the same
+   * file. One field, so a more specific root replaces the credential whole.
+   */
+  credential?: Credential;
+}
+
+/** A usable admin page: enabled, with a valid path and complete credentials. */
+export interface AdminSettings {
+  path: string;
+  auth: BasicAuthPolicy;
+}
+
+/** The `config.json` keys the admin page edits. */
+export const CONTENT_KEYS = [
+  "indexFilename",
+  "defaultType",
+  "defaultExtension",
+  "siteTitle",
+] as const;
+export type ContentKey = (typeof CONTENT_KEYS)[number];
 
 /**
  * The global {@link Config} overlaid with a request's per-domain overrides.
@@ -59,14 +102,14 @@ export function loadDomainConfig(domainFolder: string): DomainConfig {
     return {};
   }
 
-  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+  if (!isPlainObject(parsed)) {
     console.warn(
       `Outpost: ignoring config.json in ${domainFolder} (not a JSON object)`,
     );
     return {};
   }
 
-  const obj = parsed as Record<string, unknown>;
+  const obj = parsed;
   const config: DomainConfig = {};
 
   const indexFilename = readString(obj.indexFilename);
@@ -84,7 +127,26 @@ export function loadDomainConfig(domainFolder: string): DomainConfig {
   const siteTitle = readString(obj.siteTitle);
   if (siteTitle !== undefined) config.siteTitle = siteTitle;
 
+  const admin = readAdmin(obj.admin);
+  if (admin !== undefined) config.admin = admin;
+
   return config;
+}
+
+/** Read the keys present in a raw `admin` block; wrong types are ignored. */
+function readAdmin(value: unknown): AdminConfig | undefined {
+  if (!isPlainObject(value)) return undefined;
+  const admin: AdminConfig = {};
+  if (typeof value.enabled === "boolean") admin.enabled = value.enabled;
+  const path = readString(value.path);
+  if (path !== undefined) admin.path = path;
+  const username = readString(value.username);
+  if (username !== undefined) admin.username = username;
+  const hash = readString(value.passwordHash);
+  const password = readString(value.password);
+  if (hash !== undefined) admin.credential = { kind: "hash", hash };
+  else if (password !== undefined) admin.credential = { kind: "plain", password };
+  return admin;
 }
 
 /**
@@ -103,9 +165,119 @@ export function loadDomainConfigCascade(roots: string[]): DomainConfig {
   for (let i = roots.length - 1; i >= 0; i--) {
     const root = roots[i];
     if (root === undefined) continue;
-    Object.assign(merged, loadDomainConfig(root));
+    const { admin, ...rest } = loadDomainConfig(root);
+    Object.assign(merged, rest);
+    // `admin` merges field by field, so a host can override only its password.
+    if (admin !== undefined) merged.admin = { ...merged.admin, ...admin };
   }
   return merged;
+}
+
+/**
+ * Turn a merged `admin` block into usable settings, or `undefined` when the
+ * page is off: not explicitly enabled, missing a username or credential, or
+ * configured with an unsafe path. The path defaults to `/admin` and loses any
+ * trailing slash.
+ */
+export function resolveAdmin(
+  admin: AdminConfig | undefined,
+): AdminSettings | undefined {
+  if (admin?.enabled !== true) return undefined;
+  const { username, credential } = admin;
+  if (username === undefined || credential === undefined) return undefined;
+
+  const raw = admin.path ?? "/admin";
+  const path = raw.replace(/\/+$/, "");
+  if (
+    !raw.startsWith("/") ||
+    path === "" ||
+    path.includes("..") ||
+    path.includes("//") ||
+    path.includes("\\")
+  ) {
+    warnOnce(`Outpost: admin page disabled, invalid admin.path ${JSON.stringify(raw)}`);
+    return undefined;
+  }
+
+  if (credential.kind === "plain") {
+    warnOnce(
+      `Outpost: admin user ${JSON.stringify(username)} has a plaintext password; ` +
+        "replace it with passwordHash (see hash-password)",
+    );
+  }
+  return { path, auth: { username, credential } };
+}
+
+/**
+ * Write the admin page's edits into `<domainFolder>/config.json`, creating the
+ * folder and file if needed. Every other key in the file, the rest of `admin`
+ * included, is preserved. An empty value deletes its key so it inherits again.
+ * `newPasswordHash` sets `admin.passwordHash` and removes any plaintext
+ * `admin.password`.
+ *
+ * Throws, writing nothing, when the existing file is unreadable, invalid JSON,
+ * or not an object. The write is atomic: a temp file in the same folder, then
+ * a rename.
+ */
+export function writeDomainSettings(
+  domainFolder: string,
+  values: Record<ContentKey, string>,
+  newPasswordHash?: string,
+): void {
+  const file = join(domainFolder, CONFIG_FILENAME);
+  mkdirSync(domainFolder, { recursive: true });
+
+  const existing = readRawConfig(file);
+  const obj = existing?.obj ?? {};
+  for (const key of CONTENT_KEYS) {
+    if (values[key] === "") delete obj[key];
+    else obj[key] = values[key];
+  }
+  if (newPasswordHash !== undefined) {
+    const admin = isPlainObject(obj.admin) ? obj.admin : {};
+    admin.passwordHash = newPasswordHash;
+    delete admin.password;
+    obj.admin = admin;
+  }
+
+  const tmp = join(
+    domainFolder,
+    `.${CONFIG_FILENAME}.${randomBytes(6).toString("hex")}.tmp`,
+  );
+  try {
+    writeFileSync(tmp, `${JSON.stringify(obj, null, 2)}\n`, {
+      mode: existing?.mode ?? 0o644,
+    });
+    renameSync(tmp, file);
+  } catch (err) {
+    rmSync(tmp, { force: true });
+    throw err;
+  }
+}
+
+/** Read `file` as a JSON object; `undefined` if absent, throws if malformed. */
+function readRawConfig(
+  file: string,
+): { obj: Record<string, unknown>; mode: number } | undefined {
+  let raw: string;
+  let mode: number;
+  try {
+    raw = readFileSync(file, "utf8");
+    mode = statSync(file).mode & 0o777;
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === "ENOENT") return undefined;
+    throw err;
+  }
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    throw new Error(`${file} is not valid JSON; fix it by hand first`);
+  }
+  if (!isPlainObject(parsed)) {
+    throw new Error(`${file} is not a JSON object; fix it by hand first`);
+  }
+  return { obj: parsed, mode };
 }
 
 /**
@@ -129,6 +301,18 @@ export function effectiveConfig(
     eff.siteTitle = domain.siteTitle;
   }
   return eff;
+}
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+const warned = new Set<string>();
+/** Config is read per request; log each distinct problem once per process. */
+function warnOnce(message: string): void {
+  if (warned.has(message)) return;
+  warned.add(message);
+  console.warn(message);
 }
 
 /** Accept only non-empty strings; anything else (wrong type) is ignored. */

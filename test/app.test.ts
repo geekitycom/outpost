@@ -76,7 +76,8 @@ describe("app catch-all serving", () => {
     const body = await res.text();
     expect(body).toContain("<title>Notes</title>");
     expect(body).toContain('<h1 id="notes">Notes</h1>');
-    expect(body).not.toMatch(/https?:\/\//);
+    // No asset loads from another host; og:url names the page itself.
+    expect(body).not.toMatch(/(?:src|href)="https?:\/\//);
   });
 
   it("advertises the raw Markdown with a rel=alternate link", async () => {

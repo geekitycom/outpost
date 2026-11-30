@@ -75,6 +75,7 @@ describe("resolvePath", () => {
       kind: "file",
       path: join(domainFolder, "sub", "index.html"),
       root: domainFolder,
+      location: "/sub/index.html",
     });
   });
 
@@ -83,6 +84,7 @@ describe("resolvePath", () => {
       kind: "file",
       path: join(domainFolder, "index.html"),
       root: domainFolder,
+      location: "/index.html",
     });
   });
 

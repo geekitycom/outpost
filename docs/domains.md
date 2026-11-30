@@ -75,7 +75,10 @@ Within a domain folder, Outpost resolves a URL path with these rules:
 - A directory URL with a trailing slash serves the directory's index file. The
   index file is `<indexFilename>.<ext>`. The base name is `index` by default.
   Outpost tries these extensions in order: `html`, `htm`, `md`, `opml`, `txt`,
-  `js`.
+  `js`. The response has a `Content-Location` header with the index file's
+  own URL path, such as `/notes/index.md`, percent-encoded. A client such as
+  BonBon uses it to resolve the page's relative links. A request for the
+  index file's own URL, and a directory listing, have no such header.
 - A directory with no index file returns 404. If `directoryListing` is on,
   Outpost lists the directory instead. See [Directory listings](#directory-listings).
 - A missing file returns the 404 page. Outpost renders it from the `404`
@@ -102,6 +105,28 @@ in a later folder of the cascade. At `/`, that is usually the welcome page.
 - The page is the `directory` template from the cascade. A domain can replace
   it with its own `_templates/directory.eta`.
 - The `directoryListing` key merges down the cascade like the other keys.
+
+A request that asks for Markdown gets the listing as Markdown, as
+`text/markdown`. The rules are the same as for a
+[note's raw Markdown](rendering.md#raw-source): `?format=md`,
+`?format=markdown`, or `text/markdown` in the `Accept` header. BonBon sends
+`Accept: text/markdown, text/x-opml`, so it gets this form:
+
+```markdown
+# /notes/
+
+- [../](https://notes.example.com/)
+- [Projects/](https://notes.example.com/notes/Projects/)
+- [diagram.png](https://notes.example.com/notes/diagram.png)
+- [Weekly review](https://notes.example.com/notes/2026-11-30.md)
+```
+
+- The heading is the folder's path. The root has no `../` link.
+- A folder shows its name and `/`. A note shows its front matter `title`, or
+  else its file name without `.md`. Another file shows its file name.
+- The URLs are absolute, built the same way as in
+  [converted raw Markdown](wikilinks.md#raw-markdown-output).
+- The listing leaves out the same entries as the HTML page.
 
 Directory listings suit a vault synced over [WebDAV](webdav.md). Obsidian
 folders seldom have an `index.md`, so a listing makes them browsable.

@@ -25,7 +25,11 @@ What you get:
 
 - Each Markdown note is an HTML page, wrapped in a template that you can change.
 - `[[Wikilinks]]` and `![[image embeds]]` work, and resolve to the same note
-  Obsidian would open.
+  Obsidian would open, including by a note's `aliases`.
+- A note's `title`, `description`, and `image` properties fill the page title
+  and its link previews.
+- Markdown readers such as BonBon get each note, and each folder listing, as
+  Markdown.
 - Callouts, `==highlights==`, and `[[Note#^block]]` links render as they do in
   Obsidian.
 - `%%Comments%%` stay private. The site never shows them, in HTML or in raw

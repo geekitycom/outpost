@@ -100,12 +100,12 @@ function toMarkdown(view: WikilinkView, origin: string): string {
  * A site path made absolute, or a same-page `#fragment` as is. Parentheses
  * are percent-encoded so they cannot end the link early.
  */
-function absolute(url: string, origin: string): string {
+export function absolute(url: string, origin: string): string {
   const full = url.startsWith("/") ? origin + url : url;
   return full.replace(/\(/g, "%28").replace(/\)/g, "%29");
 }
 
 /** Backslash-escape the characters that would start Markdown syntax. */
-function escapeText(text: string): string {
+export function escapeText(text: string): string {
   return text.replace(/[\\`*_[\]<>|]/g, "\\$&");
 }

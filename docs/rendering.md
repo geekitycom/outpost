@@ -8,7 +8,7 @@ get the raw source of a rendered file, and how to change the page templates.
 
 | Extension | Behavior |
 |-----------|----------|
-| `.md` | Rendered to HTML in a template, as `text/html`. The page title is the first `# H1`. Without one, the title is `siteTitle`, and without that, the file name. The page links to its source with `<link rel="alternate" type="text/markdown">`. Obsidian `[[wikilinks]]` become links; see [Obsidian wikilinks](wikilinks.md). Other Obsidian syntax, such as `%%comments%%`, is handled too; see [Obsidian syntax](obsidian-syntax.md). YAML front matter is not rendered, and it can make the note private; see [Front matter and private notes](visibility.md). |
+| `.md` | Rendered to HTML in a template, as `text/html`. The page title and description come from the note; see [Page metadata](#page-metadata). The page links to its source with `<link rel="alternate" type="text/markdown">`. Obsidian `[[wikilinks]]` become links; see [Obsidian wikilinks](wikilinks.md). Other Obsidian syntax, such as `%%comments%%`, is handled too; see [Obsidian syntax](obsidian-syntax.md). YAML front matter is not rendered, and it can make the note private; see [Front matter and private notes](visibility.md). |
 | `.opml` | Rendered as a collapsible outline, as `text/html`. Each headline's `text` is rendered as inline Markdown, so links, `## ` headings, and raw HTML pass through. The attributes `flBulletedSubs` and `flNumberedSubs` mark a headline's children with bullets or numbers. `collapse="true"` starts a headline collapsed. The page title is the OPML `<head><title>`, then `siteTitle`, then the file name. The page links to its source with `<link rel="alternate" type="text/x-opml">`. Malformed OPML returns a plain-text 500. |
 | `.html`, `.htm` | Served as they are, as `text/html`. |
 | `.js` | Served as a static file, as `text/javascript`. Outpost never runs it. |
@@ -18,6 +18,41 @@ get the raw source of a rendered file, and how to change the page templates.
 A real extension always wins over `defaultExtension`. `defaultExtension` takes
 precedence over `defaultType` for a file with no extension. See
 [Configuration](configuration.md#configjson-keys).
+
+## Page metadata
+
+A Markdown page's `<head>` describes the note for browsers, search engines,
+and link previews. Outpost reads these front matter properties:
+
+| Property | Used for |
+|----------|----------|
+| `title` | `<title>` and `og:title`. |
+| `description` | `<meta name="description">` and `og:description`. |
+| `image`, or `cover` when `image` is absent | `og:image`. |
+
+The page title is the first of these that exists:
+
+1. The front matter `title`.
+2. The text of the first `# H1` heading.
+3. The domain's `siteTitle`.
+4. The file name without its extension.
+
+The page also gets `og:url`, the page's own URL, and a `twitter:card` tag. The
+card is `summary_large_image` when the note has an image, and `summary`
+otherwise.
+
+The image can be an absolute URL, a path relative to the page, or a wikilink
+such as `"[[cover.png]]"` that resolves to a file in the vault. Outpost makes
+it an absolute URL. An image that is not `http` or `https` is ignored. Every
+value is HTML-escaped.
+
+```yaml
+---
+title: Weekly review
+description: What shipped this week, and what is next.
+image: ../attachments/review.png
+---
+```
 
 ## Raw source
 
@@ -90,7 +125,7 @@ for HTML. `<%~ it.x %>` writes HTML that is already built, without escaping.
 
 | Template | Data |
 |----------|------|
-| `markdown.eta` | `title`, `body` |
+| `markdown.eta` | `title`, `body`, `markdownHref`, and the optional `description`, `image`, and `url`; see [Page metadata](#page-metadata) |
 | `opml.eta` | `title`, `header`, `meta`, `body` |
 | `404.eta` | `path`, which is optional |
 | `directory.eta` | `title`, `path`, `entries`, and `parent`, an optional link to the parent folder |

@@ -53,10 +53,11 @@ Outpost follows Obsidian's rules:
 4. Otherwise, any file whose path ends with the target matches, on a whole
    folder boundary. `[[folder/Note]]` matches `a/folder/Note.md` but not
    `afolder/Note.md`.
+5. Otherwise, a note whose [aliases](#aliases) include the target matches.
 
-Each step tries the target as written first, then with `.md` added.
+Steps 2 to 4 try the target as written first, then with `.md` added.
 
-When step 4 finds several files, Outpost picks in this order:
+When step 4 or step 5 finds several files, Outpost picks in this order:
 
 1. The file that shares the most leading folders with the current page.
 2. The file in the fewest folders.
@@ -70,6 +71,29 @@ opens the root `A.md` even when `Folder/A.md` exists.
 Outpost reads the folder's file list when a page with a wikilink is rendered,
 and reuses it for 2 seconds. A note synced a moment ago resolves on the next
 page view.
+
+## Aliases
+
+A note can list other names in its `aliases` property, as Obsidian allows.
+`[[Alias]]` then links to that note.
+
+```yaml
+---
+aliases:
+  - Ada
+  - The Countess
+---
+```
+
+- The value can be a YAML list or a single string. Outpost also reads `alias`.
+- Aliases match without regard to case or Unicode normalization.
+- A path or file name match always wins over an alias.
+- When several notes claim an alias, the tie-break above picks one.
+- A [private note's](visibility.md) aliases are ignored.
+- The link text stays as written: `[[Ada]]` shows `Ada`.
+
+Outpost reads aliases from the same cached read of each note's front matter
+that decides whether the note is private.
 
 ## Headings
 

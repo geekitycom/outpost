@@ -3,14 +3,19 @@ import { join } from "node:path";
 import type { Context } from "hono";
 import { checkBasicAuth, hashPassword, MIN_PASSWORD_LENGTH } from "./auth.js";
 import type { Config } from "./config.js";
-import { normalizeHost } from "./domains.js";
+import { hostFolder, normalizeHost } from "./domains.js";
 import {
   CONTENT_KEYS,
+  isUnderPath,
   loadDomainConfig,
   loadDomainConfigCascade,
+  parseMountPath,
+  resolveWebdav,
   writeDomainSettings,
   type AdminSettings,
   type ContentKey,
+  type DomainConfig,
+  type WebdavConfig,
 } from "./domainConfig.js";
 import {
   ADMIN_FALLBACK,
@@ -47,9 +52,24 @@ const FIELDS: Record<ContentKey, { label: string; help: string }> = {
 
 type Values = Record<ContentKey, string>;
 
+/** The submitted WebDAV section; `path` is empty to inherit. */
+interface WebdavForm {
+  enabled: boolean;
+  path: string;
+  readOnly: boolean;
+}
+
+/** `webdav` is undefined when the form had no WebDAV section (an older template). */
 type FormResult =
-  | { ok: true; values: Values; password: string | undefined }
-  | { ok: false; values: Values; error: string };
+  | { ok: true; values: Values; webdav: WebdavForm | undefined; password: string | undefined }
+  | { ok: false; values: Values; webdav: WebdavForm | undefined; error: string };
+
+/** The host folder's own config and what the rest of the cascade supplies. */
+interface Layers {
+  folder: string;
+  own: DomainConfig;
+  inherited: DomainConfig;
+}
 
 /**
  * Serve the admin page for one domain: Basic auth on every request, the
@@ -87,30 +107,60 @@ export async function handleAdmin(
     body = {};
   }
   const form = parseForm(body);
-  if (!form.ok) {
-    return renderForm(c, ctx, 400, { error: form.error, values: form.values });
+  if (!form.ok) return renderForm(c, ctx, 400, form);
+
+  const layers = loadLayers(ctx);
+  if (form.webdav && holdsAdminPage(form.webdav, layers, ctx.admin.path)) {
+    return renderForm(c, ctx, 400, {
+      ...form,
+      error: `The WebDAV path must not contain the admin page (${ctx.admin.path}).`,
+    });
   }
 
   try {
-    writeDomainSettings(
-      hostFolder(ctx),
-      form.values,
-      form.password === undefined ? undefined : await hashPassword(form.password),
-    );
+    writeDomainSettings(layers.folder, form.values, {
+      passwordHash:
+        form.password === undefined ? undefined : await hashPassword(form.password),
+      webdav: form.webdav && webdavToWrite(form.webdav, layers),
+    });
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     console.error(`Outpost: admin save failed for ${ctx.host}: ${message}`);
-    return renderForm(c, ctx, 500, {
-      error: `Could not save: ${message}`,
-      values: form.values,
-    });
+    return renderForm(c, ctx, 500, { ...form, error: `Could not save: ${message}` });
   }
   return c.redirect(`${ctx.admin.path}?saved=1`, 303);
 }
 
-/** The folder the page writes: always the exact host, never a fallback root. */
-function hostFolder(ctx: AdminContext): string {
-  return join(ctx.config.domainsDir, ctx.host);
+function loadLayers(ctx: AdminContext): Layers {
+  const folder = hostFolder(ctx.host, ctx.config);
+  return {
+    folder,
+    own: loadDomainConfig(folder),
+    inherited: loadDomainConfigCascade(ctx.roots.filter((root) => root !== folder)),
+  };
+}
+
+/**
+ * The host's own `webdav` keys after a save. A checkbox that matches what the
+ * host inherits writes nothing unless the host already sets that key, so an
+ * unrelated save does not pin inherited values into the host's file.
+ */
+function webdavToWrite(form: WebdavForm, { own, inherited }: Layers): WebdavConfig {
+  const keep = (key: "enabled" | "readOnly"): boolean | undefined =>
+    own.webdav?.[key] === undefined && form[key] === (inherited.webdav?.[key] ?? false)
+      ? undefined
+      : form[key];
+  return {
+    enabled: keep("enabled"),
+    path: form.path === "" ? undefined : form.path,
+    readOnly: keep("readOnly"),
+  };
+}
+
+/** True when the submitted settings would turn WebDAV on over the admin page. */
+function holdsAdminPage(form: WebdavForm, { inherited }: Layers, adminPath: string): boolean {
+  const path = parseMountPath(form.path || (inherited.webdav?.path ?? "/webdav"));
+  return form.enabled && path !== undefined && isUnderPath(adminPath, path);
 }
 
 /**
@@ -141,8 +191,18 @@ function parseForm(body: Record<string, unknown>): FormResult {
   values.defaultExtension = values.defaultExtension
     .replace(/^\.+/, "")
     .toLowerCase();
+  // Unchecked checkboxes are absent from the body, so the path field marks
+  // whether the template has a WebDAV section at all.
+  const webdav: WebdavForm | undefined =
+    typeof body.webdavPath === "string"
+      ? {
+          enabled: body.webdavEnabled === "on",
+          path: body.webdavPath.trim(),
+          readOnly: body.webdavReadOnly === "on",
+        }
+      : undefined;
 
-  const fail = (error: string): FormResult => ({ ok: false, values, error });
+  const fail = (error: string): FormResult => ({ ok: false, values, webdav, error });
   if (missing.length > 0) return fail(`Missing form fields: ${missing.join(", ")}.`);
   for (const key of CONTENT_KEYS) {
     if (hasControlChars(values[key])) {
@@ -152,17 +212,33 @@ function parseForm(body: Record<string, unknown>): FormResult {
   if (values.defaultExtension !== "" && !/^[a-z0-9]+$/.test(values.defaultExtension)) {
     return fail("Default extension may contain only letters and digits.");
   }
+  if (
+    webdav !== undefined &&
+    webdav.path !== "" &&
+    (hasControlChars(webdav.path) || parseMountPath(webdav.path) === undefined)
+  ) {
+    return fail("The WebDAV path must start with / and must not be / or contain .., //, or \\.");
+  }
 
   const password = typeof body.newPassword === "string" ? body.newPassword : "";
   const confirm = typeof body.confirmPassword === "string" ? body.confirmPassword : "";
   if (password === "" && confirm === "") {
-    return { ok: true, values, password: undefined };
+    return { ok: true, values, webdav, password: undefined };
   }
   if (password !== confirm) return fail("The new passwords do not match.");
   if (password.length < MIN_PASSWORD_LENGTH) {
     return fail(`The new password must be at least ${MIN_PASSWORD_LENGTH} characters.`);
   }
-  return { ok: true, values, password };
+  return { ok: true, values, webdav, password };
+}
+
+/** The site's origin as the browser sees it, for showing the WebDAV URL. */
+function origin(c: Context, config: Config): string {
+  const url = new URL(c.req.url);
+  const forwarded = config.trustForwardedHeaders
+    ? c.req.header("x-forwarded-proto")?.split(",")[0]?.trim()
+    : undefined;
+  return `${forwarded || url.protocol.slice(0, -1)}://${c.req.header("host") ?? url.host}`;
 }
 
 function hasControlChars(value: string): boolean {
@@ -182,13 +258,11 @@ function renderForm(
   c: Context,
   ctx: AdminContext,
   status: 200 | 400 | 500,
-  state: { notice?: string; error?: string; values?: Values },
+  state: { notice?: string; error?: string; values?: Values; webdav?: WebdavForm },
 ): Response {
-  const folder = hostFolder(ctx);
-  const own = loadDomainConfig(folder);
-  const inherited = loadDomainConfigCascade(
-    ctx.roots.filter((root) => root !== folder),
-  );
+  const { folder, own, inherited } = loadLayers(ctx);
+  const merged = loadDomainConfigCascade(ctx.roots);
+  const live = resolveWebdav(merged.webdav, merged.admin);
   const fallback: Partial<Values> = {
     indexFilename: ctx.config.indexFilename,
     defaultType: ctx.config.defaultType,
@@ -209,6 +283,13 @@ function renderForm(
       value: state.values?.[key] ?? own[key] ?? "",
       placeholder: inherited[key] ?? fallback[key] ?? "",
     })),
+    webdav: {
+      enabled: state.webdav?.enabled ?? merged.webdav?.enabled === true,
+      path: state.webdav?.path ?? own.webdav?.path ?? "",
+      placeholder: inherited.webdav?.path ?? "/webdav",
+      readOnly: state.webdav?.readOnly ?? merged.webdav?.readOnly === true,
+      url: live && `${origin(c, ctx.config)}${live.path}/`,
+    },
   };
   const source = loadTemplateSource(ctx.roots, "admin") ?? ADMIN_FALLBACK;
   return c.html(renderTemplate(source, data, ctx.roots), status);

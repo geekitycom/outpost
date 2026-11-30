@@ -2,13 +2,16 @@ import { readFileSync } from "node:fs";
 import { Hono } from "hono";
 import type { Context } from "hono";
 import type { Config } from "./config.js";
-import { normalizeHost, domainSearchRoots } from "./domains.js";
+import { normalizeHost, domainSearchRoots, hostFolder } from "./domains.js";
 import { handleAdmin } from "./admin.js";
 import {
   effectiveConfig,
+  isUnderPath,
   loadDomainConfigCascade,
   resolveAdmin,
+  resolveWebdav,
 } from "./domainConfig.js";
+import { handleWebdav } from "./webdav.js";
 import { resolveInRoots } from "./resolve.js";
 import { serveFile } from "./serve.js";
 import {
@@ -64,6 +67,15 @@ export function createApp(config: Config): Hono {
     // cascade (most-specific root wins). Read per request; missing/malformed
     // files degrade to global defaults.
     const merged = loadDomainConfigCascade(roots);
+
+    // An enabled WebDAV endpoint owns its path and everything beneath it.
+    const webdav = resolveWebdav(merged.webdav, merged.admin);
+    if (webdav && isUnderPath(pathname, webdav.path)) {
+      const root = hostFolder(host, config);
+      const res = await handleWebdav(c, { host, root, webdav });
+      log(c.req.method, host, pathname, res.status);
+      return res;
+    }
 
     // An enabled admin page shadows any file at its exact path (with or
     // without a trailing slash); deeper paths fall through to normal serving.

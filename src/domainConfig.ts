@@ -28,6 +28,8 @@ export interface DomainConfig {
   siteTitle?: string;
   /** The optional admin page, merged down the cascade field by field. */
   admin?: AdminConfig;
+  /** The optional WebDAV endpoint, merged down the cascade field by field. */
+  webdav?: WebdavConfig;
 }
 
 /**
@@ -50,6 +52,26 @@ export interface AdminConfig {
 /** A usable admin page: enabled, with a valid path and complete credentials. */
 export interface AdminSettings {
   path: string;
+  auth: BasicAuthPolicy;
+}
+
+/**
+ * The raw `webdav` block of one or more merged `config.json` files. WebDAV has
+ * no credentials of its own: {@link resolveWebdav} borrows the admin block's.
+ */
+export interface WebdavConfig {
+  /** Only a real `true` enables the endpoint. */
+  enabled?: boolean;
+  /** URL path the endpoint is mounted at; defaults to `/webdav`. */
+  path?: string;
+  /** Refuse every method that changes files. */
+  readOnly?: boolean;
+}
+
+/** A usable WebDAV endpoint: enabled, with a valid path and admin credentials. */
+export interface WebdavSettings {
+  path: string;
+  readOnly: boolean;
   auth: BasicAuthPolicy;
 }
 
@@ -130,6 +152,9 @@ export function loadDomainConfig(domainFolder: string): DomainConfig {
   const admin = readAdmin(obj.admin);
   if (admin !== undefined) config.admin = admin;
 
+  const webdav = readWebdav(obj.webdav);
+  if (webdav !== undefined) config.webdav = webdav;
+
   return config;
 }
 
@@ -149,6 +174,17 @@ function readAdmin(value: unknown): AdminConfig | undefined {
   return admin;
 }
 
+/** Read the keys present in a raw `webdav` block; wrong types are ignored. */
+function readWebdav(value: unknown): WebdavConfig | undefined {
+  if (!isPlainObject(value)) return undefined;
+  const webdav: WebdavConfig = {};
+  if (typeof value.enabled === "boolean") webdav.enabled = value.enabled;
+  const path = readString(value.path);
+  if (path !== undefined) webdav.path = path;
+  if (typeof value.readOnly === "boolean") webdav.readOnly = value.readOnly;
+  return webdav;
+}
+
 /**
  * Merge a cascade of domain roots into a single {@link DomainConfig} (§4).
  *
@@ -165,10 +201,11 @@ export function loadDomainConfigCascade(roots: string[]): DomainConfig {
   for (let i = roots.length - 1; i >= 0; i--) {
     const root = roots[i];
     if (root === undefined) continue;
-    const { admin, ...rest } = loadDomainConfig(root);
+    const { admin, webdav, ...rest } = loadDomainConfig(root);
     Object.assign(merged, rest);
-    // `admin` merges field by field, so a host can override only its password.
+    // The blocks merge field by field, so a host can override only its password.
     if (admin !== undefined) merged.admin = { ...merged.admin, ...admin };
+    if (webdav !== undefined) merged.webdav = { ...merged.webdav, ...webdav };
   }
   return merged;
 }
@@ -183,10 +220,50 @@ export function resolveAdmin(
   admin: AdminConfig | undefined,
 ): AdminSettings | undefined {
   if (admin?.enabled !== true) return undefined;
-  const { username, credential } = admin;
-  if (username === undefined || credential === undefined) return undefined;
-
+  const auth = resolveAuth(admin);
+  if (auth === undefined) return undefined;
   const raw = admin.path ?? "/admin";
+  const path = parseMountPath(raw);
+  if (path === undefined) {
+    warnOnce(`Outpost: admin page disabled, invalid admin.path ${JSON.stringify(raw)}`);
+    return undefined;
+  }
+  return { path, auth };
+}
+
+/**
+ * Turn a merged `webdav` block into usable settings, or `undefined` when the
+ * endpoint is off: not explicitly enabled, the `admin` block lacks a username
+ * or credential, the path is unsafe, or the path holds the admin page. The
+ * admin page itself need not be enabled. The path defaults to `/webdav`.
+ */
+export function resolveWebdav(
+  webdav: WebdavConfig | undefined,
+  admin: AdminConfig | undefined,
+): WebdavSettings | undefined {
+  if (webdav?.enabled !== true || admin === undefined) return undefined;
+  const auth = resolveAuth(admin);
+  if (auth === undefined) return undefined;
+  const raw = webdav.path ?? "/webdav";
+  const path = parseMountPath(raw);
+  if (path === undefined) {
+    warnOnce(`Outpost: WebDAV disabled, invalid webdav.path ${JSON.stringify(raw)}`);
+    return undefined;
+  }
+  const adminPath = resolveAdmin(admin)?.path;
+  if (adminPath !== undefined && isUnderPath(adminPath, path)) {
+    warnOnce(`Outpost: WebDAV disabled, webdav.path ${path} holds the admin page ${adminPath}`);
+    return undefined;
+  }
+  return { path, readOnly: webdav.readOnly === true, auth };
+}
+
+/**
+ * Validate a configured mount path (`admin.path`, `webdav.path`) and drop any
+ * trailing slash. `undefined` when it does not start with `/`, is `/` itself,
+ * or contains `..`, `//`, or a backslash.
+ */
+export function parseMountPath(raw: string): string | undefined {
   const path = raw.replace(/\/+$/, "");
   if (
     !raw.startsWith("/") ||
@@ -195,25 +272,37 @@ export function resolveAdmin(
     path.includes("//") ||
     path.includes("\\")
   ) {
-    warnOnce(`Outpost: admin page disabled, invalid admin.path ${JSON.stringify(raw)}`);
     return undefined;
   }
+  return path;
+}
 
+/** True when `pathname` is `mount` itself or lies beneath it. */
+export function isUnderPath(pathname: string, mount: string): boolean {
+  return pathname === mount || pathname.startsWith(`${mount}/`);
+}
+
+/** The admin block's login, or `undefined` when it lacks one. */
+function resolveAuth(admin: AdminConfig): BasicAuthPolicy | undefined {
+  const { username, credential } = admin;
+  if (username === undefined || credential === undefined) return undefined;
   if (credential.kind === "plain") {
     warnOnce(
       `Outpost: admin user ${JSON.stringify(username)} has a plaintext password; ` +
         "replace it with passwordHash (see hash-password)",
     );
   }
-  return { path, auth: { username, credential } };
+  return { username, credential };
 }
 
 /**
  * Write the admin page's edits into `<domainFolder>/config.json`, creating the
  * folder and file if needed. Every other key in the file, the rest of `admin`
  * included, is preserved. An empty value deletes its key so it inherits again.
- * `newPasswordHash` sets `admin.passwordHash` and removes any plaintext
- * `admin.password`.
+ * `passwordHash` sets `admin.passwordHash` and removes any plaintext
+ * `admin.password`. `webdav` holds the host's own WebDAV keys: each one it
+ * lacks is removed from the file's `webdav` block (other keys in the block
+ * stay), and a block left empty is removed.
  *
  * Throws, writing nothing, when the existing file is unreadable, invalid JSON,
  * or not an object. The write is atomic: a temp file in the same folder, then
@@ -222,7 +311,7 @@ export function resolveAdmin(
 export function writeDomainSettings(
   domainFolder: string,
   values: Record<ContentKey, string>,
-  newPasswordHash?: string,
+  { passwordHash, webdav }: { passwordHash?: string; webdav?: WebdavConfig } = {},
 ): void {
   const file = join(domainFolder, CONFIG_FILENAME);
   mkdirSync(domainFolder, { recursive: true });
@@ -233,11 +322,20 @@ export function writeDomainSettings(
     if (values[key] === "") delete obj[key];
     else obj[key] = values[key];
   }
-  if (newPasswordHash !== undefined) {
+  if (passwordHash !== undefined) {
     const admin = isPlainObject(obj.admin) ? obj.admin : {};
-    admin.passwordHash = newPasswordHash;
+    admin.passwordHash = passwordHash;
     delete admin.password;
     obj.admin = admin;
+  }
+  if (webdav !== undefined) {
+    const block = isPlainObject(obj.webdav) ? obj.webdav : {};
+    for (const key of ["enabled", "path", "readOnly"] as const) {
+      if (webdav[key] === undefined) delete block[key];
+      else block[key] = webdav[key];
+    }
+    if (Object.keys(block).length === 0) delete obj.webdav;
+    else obj.webdav = block;
   }
 
   const tmp = join(

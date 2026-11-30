@@ -24,6 +24,8 @@ input {
 .notice, .error { padding: 0.5rem 0.75rem; border-radius: 6px; }
 .notice { background: #dafbe1; color: #1a7f37; }
 .error { background: #ffebe9; color: #d1242f; }
+label.check { display: flex; align-items: center; gap: 0.5rem; }
+input[type="checkbox"] { width: auto; margin: 0; }
 button {
   font: inherit;
   font-weight: 600;

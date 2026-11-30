@@ -195,8 +195,9 @@ h1 { font-size: 4em; margin: 0; color: #59636e; }
  * Emergency admin page template used when no `_templates/admin.eta` is found
  * in any root. Self-contained (inline CSS, no external assets, no scripts).
  * Slots, all escaped: `host`, `action`, `filePath`, `fileExists`,
- * `minPasswordLength`, optional `notice`/`error`, and `fields` (each with
- * `key`, `label`, `help`, `value`, `placeholder`). The styled version ships as
+ * `minPasswordLength`, optional `notice`/`error`, `fields` (each with `key`,
+ * `label`, `help`, `value`, `placeholder`), and `webdav` (`enabled`, `path`,
+ * `placeholder`, `readOnly`, and `url` when WebDAV is on). The styled version ships as
  * `domains.example/default/_templates/admin.eta`.
  */
 export const ADMIN_FALLBACK = `<!doctype html>
@@ -216,6 +217,8 @@ body {
 }
 label { display: block; font-weight: 600; margin-top: 1rem; }
 input { width: 100%; font: inherit; box-sizing: border-box; }
+input[type="checkbox"] { width: auto; }
+label.check { font-weight: normal; }
 .help, .hint { color: #59636e; font-size: 0.9em; margin: 0.25rem 0; }
 .error { color: #d1242f; }
 </style>
@@ -238,6 +241,17 @@ input { width: 100%; font: inherit; box-sizing: border-box; }
 <input id="<%= f.key %>" name="<%= f.key %>" type="text" value="<%= f.value %>" placeholder="<%= f.placeholder %>">
 <p class="help"><%= f.help %></p>
 <% }) %>
+</fieldset>
+<fieldset>
+<legend>WebDAV</legend>
+<p class="hint">Edit this site's files with a WebDAV client. Sign in with the admin username and password.</p>
+<% if (it.webdav.url) { %>
+<p class="hint">Connect to <code><%= it.webdav.url %></code></p>
+<% } %>
+<label class="check"><input name="webdavEnabled" type="checkbox"<% if (it.webdav.enabled) { %> checked<% } %>> Enable WebDAV</label>
+<label for="webdavPath">Path</label>
+<input id="webdavPath" name="webdavPath" type="text" value="<%= it.webdav.path %>" placeholder="<%= it.webdav.placeholder %>">
+<label class="check"><input name="webdavReadOnly" type="checkbox"<% if (it.webdav.readOnly) { %> checked<% } %>> Read-only</label>
 </fieldset>
 <fieldset>
 <legend>Change password</legend>

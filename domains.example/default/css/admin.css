@@ -1,0 +1,43 @@
+/* Admin settings form, on top of base.css. */
+body { line-height: 1.5; padding: 2rem 1rem; }
+main { max-width: 36rem; margin: 0 auto; }
+h1 { font-size: 1.5em; margin: 0 0 1rem; }
+fieldset {
+  border: 1px solid #d1d9e0;
+  border-radius: 6px;
+  margin: 0 0 1.5rem;
+  padding: 1rem;
+}
+legend { font-weight: 600; padding: 0 0.25rem; }
+.field { margin: 0 0 1rem; }
+label { display: block; font-weight: 600; margin-bottom: 0.25rem; }
+input {
+  width: 100%;
+  font: inherit;
+  padding: 0.4rem 0.5rem;
+  border: 1px solid #d1d9e0;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+}
+.hint, .help, .file { color: #59636e; font-size: 0.9em; margin: 0.25rem 0 0.75rem; }
+.notice, .error { padding: 0.5rem 0.75rem; border-radius: 6px; }
+.notice { background: #dafbe1; color: #1a7f37; }
+.error { background: #ffebe9; color: #d1242f; }
+button {
+  font: inherit;
+  font-weight: 600;
+  padding: 0.5rem 1.25rem;
+  border: 0;
+  border-radius: 6px;
+  background: #1f883d;
+  color: #ffffff;
+  cursor: pointer;
+}
+@media (prefers-color-scheme: dark) {
+  fieldset, input { border-color: #3d444d; }
+  .hint, .help, .file { color: #9198a1; }
+  .notice { background: rgba(46, 160, 67, 0.15); color: #3fb950; }
+  .error { background: rgba(248, 81, 73, 0.15); color: #f85149; }
+  button { background: #238636; }
+}

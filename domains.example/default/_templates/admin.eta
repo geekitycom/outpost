@@ -1,0 +1,35 @@
+<% layout("layout", { title: "Admin: " + it.host, stylesheet: "admin", bodyClass: "page-admin" }) %>
+<h1>Settings for <code><%= it.host %></code></h1>
+<% if (it.notice) { %>
+<p class="notice" role="status"><%= it.notice %></p>
+<% } %>
+<% if (it.error) { %>
+<p class="error" role="alert"><%= it.error %></p>
+<% } %>
+<form method="post" action="<%= it.action %>">
+<fieldset>
+<legend>Content</legend>
+<p class="hint">Leave a field empty to inherit the value shown in grey.</p>
+<% it.fields.forEach(function (f) { %>
+<div class="field">
+<label for="<%= f.key %>"><%= f.label %></label>
+<input id="<%= f.key %>" name="<%= f.key %>" type="text" value="<%= f.value %>" placeholder="<%= f.placeholder %>">
+<p class="help"><%= f.help %></p>
+</div>
+<% }) %>
+</fieldset>
+<fieldset>
+<legend>Change password</legend>
+<p class="hint">Leave both empty to keep the current password. After a change, your browser asks you to sign in again.</p>
+<div class="field">
+<label for="newPassword">New password</label>
+<input id="newPassword" name="newPassword" type="password" autocomplete="new-password" minlength="<%= it.minPasswordLength %>">
+</div>
+<div class="field">
+<label for="confirmPassword">Confirm new password</label>
+<input id="confirmPassword" name="confirmPassword" type="password" autocomplete="new-password" minlength="<%= it.minPasswordLength %>">
+</div>
+</fieldset>
+<p class="file">Saves to <code><%= it.filePath %></code><% if (!it.fileExists) { %> (will be created)<% } %>.</p>
+<button type="submit">Save</button>
+</form>

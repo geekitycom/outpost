@@ -74,11 +74,14 @@ Within a domain folder, Outpost resolves a URL path with these rules:
   slash.
 - A directory URL with a trailing slash serves the directory's index file. The
   index file is `<indexFilename>.<ext>`. The base name is `index` by default.
-  Outpost tries these extensions in order: `html`, `htm`, `md`, `opml`, `txt`,
-  `js`. The response has a `Content-Location` header with the index file's
-  own URL path, such as `/notes/index.md`, percent-encoded. A client such as
-  BonBon uses it to resolve the page's relative links. A request for the
-  index file's own URL, and a directory listing, have no such header.
+  Outpost tries these extensions in order: `html`, `htm`, `md`, `opml`,
+  `base`, `txt`, `js`. So an `index.base` can be a site's home page or a
+  folder's index, and an `index.md` in the same folder wins over it. See
+  [Obsidian Bases](bases.md). The response has a `Content-Location` header
+  with the index file's own URL path, such as `/notes/index.md`,
+  percent-encoded. A client such as BonBon uses it to resolve the page's
+  relative links. A request for the index file's own URL, and a directory
+  listing, have no such header.
 - A directory with no index file returns 404. If `directoryListing` is on,
   Outpost lists the directory instead. See [Directory listings](#directory-listings).
 - A missing file returns the 404 page. Outpost renders it from the `404`

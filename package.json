@@ -19,6 +19,7 @@
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
     "test": "vitest run",
+    "hash-password": "tsx src/cli/hash-password.ts",
     "docker:build-push": "./scripts/docker-build-push.sh",
     "docker:dry-run": "./scripts/docker-build-push.sh --dry-run",
     "prepare": "husky"

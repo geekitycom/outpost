@@ -66,6 +66,7 @@ echo '<h1>Hello from Outpost</h1>' > domains/default/index.html
 | `pnpm start`      | Run the compiled output (`node dist/index.js`).         |
 | `pnpm typecheck`  | `tsc --noEmit` — must stay clean.                       |
 | `pnpm test`       | Run the vitest suite.                                   |
+| `pnpm hash-password` | Print a `passwordHash` for the [admin page](#admin-page). |
 
 ---
 
@@ -169,14 +170,16 @@ Templates are resolved **through the same cascade** as files: a request looks fo
 `_templates/<name>.eta` in each root in order (exact host → wildcard → default →
 example default) and uses the first one found, so you can override one page for a
 single domain and inherit the rest. The styled defaults ship in
-`domains.example/default/_templates/` (`markdown.eta`, `opml.eta`, `404.eta`). If
+`domains.example/default/_templates/` (`markdown.eta`, `opml.eta`, `404.eta`,
+`admin.eta`). If
 no root supplies a template, a minimal self-contained fallback (embedded in the
 binary) is used, so rendering never fails for lack of a template.
 
 Each template receives its slots via Eta's `it`: `<%= it.x %>` HTML-escapes a
 value, `<%~ it.x %>` emits already-built HTML raw. `markdown.eta` gets
 `title`/`body`; `opml.eta` gets `title`/`header`/`meta`/`body`; `404.eta` gets an
-optional `path`. Templates are trusted content — `_templates/` itself is never
+optional `path`; `admin.eta` gets the settings form data (see `ADMIN_FALLBACK`
+in `src/render/templates.ts`). Templates are trusted content — `_templates/` itself is never
 served (any `_`-prefixed segment is a 404).
 
 ---
@@ -194,11 +197,71 @@ crashing:
 | `defaultType`      | Overrides the Content-Type served for extension-less files (default `"text/html"`).                      |
 | `defaultExtension` | An extension-less file is served as if it had `.<defaultExtension>` (e.g. `md`/`opml` render). A real extension always wins; this takes precedence over `defaultType` for genuinely extension-less files. |
 | `siteTitle`        | Fallback page title for the Markdown/OPML wrappers when the document has no `# H1` / `<title>`. The document's own title still wins. |
+| `admin`            | An object that turns on the [admin page](#admin-page) for this domain. |
 
 `config.json` is **merged down the cascade**: each root's file is read and
 overlaid most-specific-first, so an exact-host `config.json` overrides the
 default's, key by key, and a root with no (or a malformed) file contributes
 nothing. `config.json` itself is never served (404). It is read per request.
+
+### Admin page
+
+An optional, password-protected page that edits a domain's `siteTitle`,
+`indexFilename`, `defaultType`, and `defaultExtension`, and changes the admin
+password. Turn it on with an `admin` object in `config.json`:
+
+```json
+{
+  "siteTitle": "My Site",
+  "admin": {
+    "enabled": true,
+    "path": "/admin",
+    "username": "andrew",
+    "passwordHash": "scrypt$16384$8$1$<salt>$<hash>"
+  }
+}
+```
+
+| Key            | Effect                                                                                        |
+|----------------|-----------------------------------------------------------------------------------------------|
+| `enabled`      | Must be `true` (a JSON boolean) to turn the page on.                                          |
+| `path`         | URL path of the page. Default `/admin`. Must start with `/`; `/`, `..`, `//`, and `\` turn the page off. |
+| `username`     | The login name.                                                                               |
+| `passwordHash` | The password as an scrypt hash. Generate one with `pnpm hash-password`.                        |
+| `password`     | A plaintext password, used only when the same file has no `passwordHash`. Logs a warning.      |
+
+The page is available only when `enabled` is `true` and a username and a
+password are set. The `admin` object merges down the cascade **field by
+field**: put `enabled`, `path`, and `username` in `domains/default/config.json`
+to turn the page on for every domain, and give a host its own `passwordHash`.
+`passwordHash` and `password` count as one setting, so a host's hash replaces
+an inherited plaintext password.
+
+The page answers at its exact path, with or without a trailing slash, and hides
+any file there. It always writes `domains/<host>/config.json` for the host you
+visit, creating the folder if needed. Other keys in that file are kept. An
+empty field removes its key, so the domain inherits the value shown as the
+field's placeholder. A new password is saved as `passwordHash`, and any
+plaintext `password` in that file is removed. `enabled`, `path`, and `username`
+can only be changed by editing the file. If the existing file is not valid
+JSON, the page refuses to save and leaves it unchanged.
+
+To generate a hash, run the command and type the password on one line:
+
+```sh
+pnpm hash-password                                # from a checkout
+docker exec -it outpost node dist/cli/hash-password.js   # in the container
+```
+
+Security notes:
+
+- The page uses HTTP Basic auth, which sends the password with every request.
+  Serve it only over HTTPS (Caddy does this). Basic auth is also what WebDAV
+  clients support, so a future WebDAV endpoint can share these credentials.
+- Saves are accepted only from the same origin (the `Origin` header, or
+  `Sec-Fetch-Site: same-origin`), and every admin response is `no-store`.
+- In Docker, the `/domains` volume must be writable by the container user
+  (`node`, uid 1000) for the page to save.
 
 ---
 

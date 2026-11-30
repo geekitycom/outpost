@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises";
 import { basename, extname, relative, sep } from "node:path";
 import { Marked, marked, type Tokens } from "marked";
 import type { EffectiveConfig } from "../domainConfig.js";
+import { splitFrontMatter } from "../frontMatter.js";
 import type { ServeRequest } from "../serve.js";
 import { vaultFiles } from "../vault.js";
 import {
@@ -59,7 +60,7 @@ export async function renderMarkdown(
       ? undefined
       : {
           sourcePath: relative(root, filePath).split(sep).join("/"),
-          files: () => vaultFiles(root),
+          files: () => vaultFiles(root, config),
         },
   );
   return new Response(html, {
@@ -80,7 +81,8 @@ function wantsRawMarkdown(request: ServeRequest): boolean {
 }
 
 /**
- * Turn Markdown source into a complete HTML page string.
+ * Turn Markdown source into a complete HTML page string. Front matter is
+ * dropped; only the body renders.
  *
  * The page `<title>` is the first `# H1` heading's text, falling back to
  * `fallbackTitle` (the file's base name) when there is no H1 — mirroring the
@@ -104,8 +106,9 @@ export function renderMarkdownPage(
   fileName: string = "",
   vault?: Vault,
 ): string {
-  const title = extractTitle(source) ?? fallbackTitle;
-  const body = pageMarked(vault).parse(source, { async: false });
+  const { body: markdown } = splitFrontMatter(source);
+  const title = extractTitle(markdown) ?? fallbackTitle;
+  const body = pageMarked(vault).parse(markdown, { async: false });
   const markdownHref = fileName
     ? `${encodeURIComponent(fileName)}?format=md`
     : "?format=md";

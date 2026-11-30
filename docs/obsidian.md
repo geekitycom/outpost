@@ -142,6 +142,15 @@ it in a folder whose name starts with `_`, for example `_drafts/`. Sync Engine
 still syncs that folder, because WebDAV shows every name except the top-level
 `config.json`.
 
+You can also keep a note private with a property. Add `private: true` to the
+note's properties in Obsidian, and the public site treats it as missing.
+
+If you want to publish only some notes, make private the default. Add
+`"defaultVisibility": "private"` to `config.json`, or choose **Private** under
+**Default visibility for Markdown notes** on the admin page. Then add
+`public: true` to the properties of each note you want to publish. Sync Engine
+still syncs every note. See [Front matter and private notes](visibility.md).
+
 ## Next steps
 
 - Change settings in the browser at `https://notes.example.com/admin`. See

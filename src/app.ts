@@ -115,7 +115,7 @@ export function createApp(config: Config): Hono {
         return res;
       }
       case "directory": {
-        const res = renderDirectory(result.dir, result.root, result.segments, roots);
+        const res = renderDirectory(result.dir, result.root, result.segments, roots, eff);
         log(c.req.method, host, pathname, res.status);
         return res;
       }

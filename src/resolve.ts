@@ -1,6 +1,7 @@
 import { realpathSync, statSync, type Stats } from "node:fs";
 import { join, resolve as resolvePathAbs, sep } from "node:path";
 import type { EffectiveConfig } from "./domainConfig.js";
+import { isPrivateNote } from "./visibility.js";
 
 /** Outcome of resolving a URL path within a domain folder (§3.2). */
 export type ResolveResult =
@@ -53,7 +54,8 @@ function statOrNull(path: string): Stats | null {
  * and may or may not end in a trailing slash). Security per §3.2:
  *   - reject `..` traversal (including encoded) and any path that escapes the folder,
  *   - reject any segment starting with `_` or `.` (hidden) → 404,
- *   - never serve `config.json` → 404.
+ *   - never serve `config.json` → 404,
+ *   - a private Markdown note is absent → 404, or a listing for an index.
  */
 export function resolvePath(
   domainFolder: string,
@@ -119,8 +121,9 @@ export function resolvePath(
     return { kind: "notFound" };
   }
 
-  // Guard against symlink escape: the real path must still be inside the folder.
-  if (!isInside(candidate, folderAbs)) {
+  // Guard against symlink escape (the real path must still be inside the
+  // folder), and treat a private note as absent.
+  if (!isInside(candidate, folderAbs) || isPrivateNote(candidate, config)) {
     return { kind: "notFound" };
   }
 
@@ -151,7 +154,10 @@ export function resolveInRoots(
   return { kind: "notFound" };
 }
 
-/** Look for `<indexFilename>.<ext>` in a directory and serve the first match. */
+/**
+ * Look for `<indexFilename>.<ext>` in a directory and serve the first match.
+ * A private Markdown index counts as absent.
+ */
 function resolveIndex(
   dir: string,
   folderAbs: string,
@@ -160,7 +166,7 @@ function resolveIndex(
   for (const ext of INDEX_EXTENSIONS) {
     const candidate = join(dir, `${config.indexFilename}.${ext}`);
     const st = statOrNull(candidate);
-    if (st?.isFile() && isInside(candidate, folderAbs)) {
+    if (st?.isFile() && isInside(candidate, folderAbs) && !isPrivateNote(candidate, config)) {
       return { kind: "file", path: candidate, root: folderAbs };
     }
   }

@@ -29,6 +29,8 @@ What you get:
 - A folder without an `index.md` shows a list of its notes and subfolders.
 - The `.obsidian/` folder and every other name that starts with `.` or `_` stay
   private. The public site never serves them.
+- A `public` or `private` property keeps a note on or off the public site, with
+  a per-domain default for notes that do not say.
 - An admin page for each domain changes the site title, directory listings,
   WebDAV, and the password.
 
@@ -102,6 +104,8 @@ value with `pnpm hash-password`, or with
   pages, raw-source requests, caching, and template overrides.
 - [Obsidian wikilinks](docs/wikilinks.md): supported `[[link]]` syntax and how
   Outpost picks the target note.
+- [Front matter and private notes](docs/visibility.md): how front matter is
+  handled and how to keep notes off the public site.
 - [Configuration](docs/configuration.md): every environment variable and every
   `config.json` key.
 - [Admin page](docs/admin.md): the password-protected settings page for a

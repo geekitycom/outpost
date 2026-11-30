@@ -7,6 +7,7 @@ import {
   readdirSync,
   rmSync,
   symlinkSync,
+  utimesSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -47,6 +48,9 @@ function dav(
     new Request(`http://internal${path}`, { method, headers, body: init.body }),
   );
 }
+
+/** A name the server uses for its own temp files, which WebDAV hides. */
+const TEMP = ".config.json.0123456789ab.tmp";
 
 /** The `<D:href>` values of a multistatus body, in order. */
 async function hrefs(res: Response): Promise<string[]> {
@@ -145,20 +149,54 @@ describe("PROPFIND", () => {
     writeFile(hostDir("index.html"), "<h1>hi</h1>");
     writeFile(hostDir("notes", "a b.md"), "# A");
     writeFile(hostDir(".hidden", "x.txt"), "x");
-    writeFile(hostDir(".config.json.abc.tmp"), "{}");
+    writeFile(hostDir(TEMP), "{}");
+    writeFile(hostDir("notes", ".a b.md.0123456789ab.tmp"), "# half");
     writeFile(hostDir("_templates", "404.eta"), "nope");
   });
 
-  it("lists the folder at Depth 1, hiding config.json and dot-files", async () => {
+  it("lists the folder at Depth 1, hiding config.json and temp files", async () => {
     const res = await dav("PROPFIND", "/webdav/", { headers: { Depth: "1" } });
     expect(res.status).toBe(207);
     expect(res.headers.get("content-type")).toContain("application/xml");
     expect(await hrefs(res)).toEqual([
       "/webdav/",
+      "/webdav/.hidden/",
       "/webdav/_templates/",
       "/webdav/index.html",
       "/webdav/notes/",
     ]);
+  });
+
+  it.each([["infinity"], ["Infinity"], [undefined]])(
+    "walks the whole tree at Depth %s, still hiding config.json and temp files",
+    async (depth) => {
+      const res = await dav("PROPFIND", "/webdav/", depth === undefined ? {} : { headers: { Depth: depth } });
+      expect(res.status).toBe(207);
+      expect(await hrefs(res)).toEqual([
+        "/webdav/",
+        "/webdav/.hidden/",
+        "/webdav/.hidden/x.txt",
+        "/webdav/_templates/",
+        "/webdav/_templates/404.eta",
+        "/webdav/index.html",
+        "/webdav/notes/",
+        "/webdav/notes/a%20b.md",
+      ]);
+    },
+  );
+
+  it("lists a symlink loop once instead of walking it forever", async () => {
+    symlinkSync(hostDir("notes"), hostDir("notes", "again"));
+    const res = await dav("PROPFIND", "/webdav/notes/");
+    expect(await hrefs(res)).toEqual([
+      "/webdav/notes/",
+      "/webdav/notes/a%20b.md",
+      "/webdav/notes/again/",
+    ]);
+  });
+
+  it("rejects a Depth that is not 0, 1, or infinity", async () => {
+    expect((await dav("PROPFIND", "/webdav/", { headers: { Depth: "2" } })).status).toBe(400);
   });
 
   it("describes only the resource at Depth 0, with its live properties", async () => {
@@ -169,13 +207,13 @@ describe("PROPFIND", () => {
     expect(body).toContain("<D:getcontentlength>11</D:getcontentlength>");
     expect(body).toContain("<D:getcontenttype>text/html; charset=utf-8</D:getcontenttype>");
     expect(body).toContain("<D:resourcetype/>");
-    expect(body).toMatch(/<D:getetag>&quot;[0-9a-f]+-[0-9a-f]+&quot;<\/D:getetag>/);
+    expect(body).toMatch(/<D:getetag>&quot;[0-9a-f]+-[0-9a-f]+-[0-9a-f]+&quot;<\/D:getetag>/);
     expect(body).toMatch(/<D:getlastmodified>\w{3}, \d{2} \w{3} \d{4}/);
     expect(body).toContain("<D:creationdate>");
   });
 
-  it("answers Depth infinity as Depth 1 and escapes names", async () => {
-    const res = await dav("PROPFIND", "/webdav/notes", { headers: { Depth: "infinity" } });
+  it("escapes names", async () => {
+    const res = await dav("PROPFIND", "/webdav/notes", { headers: { Depth: "1" } });
     const body = await res.text();
     expect(body).toContain("<D:href>/webdav/notes/a%20b.md</D:href>");
     expect(body).toContain("<D:displayname>a b.md</D:displayname>");
@@ -183,7 +221,7 @@ describe("PROPFIND", () => {
 
   it("404s a hidden or missing resource", async () => {
     expect((await dav("PROPFIND", "/webdav/config.json")).status).toBe(404);
-    expect((await dav("PROPFIND", "/webdav/.hidden/")).status).toBe(404);
+    expect((await dav("PROPFIND", `/webdav/${TEMP}`)).status).toBe(404);
     expect((await dav("PROPFIND", "/webdav/missing")).status).toBe(404);
   });
 
@@ -254,6 +292,97 @@ describe("reading and writing files", () => {
   });
 });
 
+describe("byte ranges", () => {
+  const DIGITS = "0123456789";
+
+  beforeEach(() => {
+    writeFile(hostDir("d.txt"), DIGITS);
+  });
+
+  it.each([
+    ["bytes=2-5", "2345", "bytes 2-5/10"],
+    ["bytes=7-", "789", "bytes 7-9/10"],
+    ["bytes=-3", "789", "bytes 7-9/10"],
+    ["bytes=-50", DIGITS, "bytes 0-9/10"],
+    ["bytes=8-99", "89", "bytes 8-9/10"],
+  ])("answers %s with 206 and the slice", async (range, body, contentRange) => {
+    const res = await dav("GET", "/webdav/d.txt", { headers: { Range: range } });
+    expect(res.status).toBe(206);
+    expect(await res.text()).toBe(body);
+    expect(res.headers.get("content-range")).toBe(contentRange);
+    expect(res.headers.get("content-length")).toBe(String(body.length));
+    expect(res.headers.get("accept-ranges")).toBe("bytes");
+  });
+
+  it.each(["bytes=10-", "bytes=10-20", "bytes=-0"])("answers %s with 416", async (range) => {
+    const res = await dav("GET", "/webdav/d.txt", { headers: { Range: range } });
+    expect(res.status).toBe(416);
+    expect(res.headers.get("content-range")).toBe("bytes */10");
+  });
+
+  it.each(["bytes=0-1,4-5", "bytes=5-2", "bytes=-", "items=0-1", "bytes=a-b"])(
+    "ignores %s and sends the whole file",
+    async (range) => {
+      const res = await dav("GET", "/webdav/d.txt", { headers: { Range: range } });
+      expect(res.status).toBe(200);
+      expect(await res.text()).toBe(DIGITS);
+      expect(res.headers.get("content-range")).toBeNull();
+    },
+  );
+
+  it("honours If-Range only while the ETag still matches", async () => {
+    const tag = (await dav("HEAD", "/webdav/d.txt")).headers.get("etag") ?? "";
+    const matching = await dav("GET", "/webdav/d.txt", { headers: { Range: "bytes=0-0", "If-Range": tag } });
+    expect(matching.status).toBe(206);
+    const stale = await dav("GET", "/webdav/d.txt", { headers: { Range: "bytes=0-0", "If-Range": '"old"' } });
+    expect(stale.status).toBe(200);
+    expect(await stale.text()).toBe(DIGITS);
+  });
+
+  it("advertises ranges on HEAD and sends the full length", async () => {
+    const res = await dav("HEAD", "/webdav/d.txt", { headers: { Range: "bytes=0-1" } });
+    expect(res.status).toBe(200);
+    expect(res.headers.get("accept-ranges")).toBe("bytes");
+    expect(res.headers.get("content-length")).toBe("10");
+  });
+});
+
+describe("ETags", () => {
+  async function propfindEtag(path: string): Promise<string | undefined> {
+    const body = await (await dav("PROPFIND", path, { headers: { Depth: "0" } })).text();
+    return /<D:getetag>([^<]*)<\/D:getetag>/.exec(body)?.[1]?.replaceAll("&quot;", '"');
+  }
+
+  it("returns on PUT the ETag that GET and PROPFIND report", async () => {
+    const created = await dav("PUT", "/webdav/n.md", { body: "one" });
+    expect(created.status).toBe(201);
+    const tag = created.headers.get("etag");
+    expect(tag).toMatch(/^"[0-9a-f-]+"$/);
+    expect((await dav("GET", "/webdav/n.md")).headers.get("etag")).toBe(tag);
+    expect(await propfindEtag("/webdav/n.md")).toBe(tag);
+
+    const replaced = await dav("PUT", "/webdav/n.md", { body: "two" });
+    expect(replaced.status).toBe(204);
+    expect(replaced.headers.get("etag")).not.toBe(tag);
+    expect(await propfindEtag("/webdav/n.md")).toBe(replaced.headers.get("etag"));
+  });
+
+  it("changes for a same-size rewrite in the same millisecond", async () => {
+    writeFile(hostDir("s.txt"), "aaaa");
+    utimesSync(hostDir("s.txt"), 1_700_000_000.2501, 1_700_000_000.2501);
+    const before = await propfindEtag("/webdav/s.txt");
+    writeFileSync(hostDir("s.txt"), "bbbb");
+    utimesSync(hostDir("s.txt"), 1_700_000_000.2504, 1_700_000_000.2504);
+    expect(await propfindEtag("/webdav/s.txt")).not.toBe(before);
+  });
+
+  it("keeps a file's ETag across MOVE", async () => {
+    const tag = (await dav("PUT", "/webdav/m.md", { body: "x" })).headers.get("etag");
+    await dav("MOVE", "/webdav/m.md", { headers: { Destination: "/webdav/moved.md" } });
+    expect(await propfindEtag("/webdav/moved.md")).toBe(tag);
+  });
+});
+
 describe("COPY and MOVE", () => {
   beforeEach(() => {
     writeFile(hostDir("a.txt"), "A");
@@ -291,7 +420,7 @@ describe("COPY and MOVE", () => {
     ["on another host", "http://other.test/webdav/a-copy.txt", 502],
     ["escaping with an encoded slash", "/webdav/..%2Fa-copy.txt", 400],
     ["at config.json", "/webdav/config.json", 403],
-    ["at a dot-file", "/webdav/.a-copy.txt", 403],
+    ["at a temp file", "/webdav/.a.txt.0123456789ab.tmp", 403],
     ["inside the source", "/webdav/dir/sub/dir", 403],
   ])("refuses a Destination %s", async (_label, destination, status) => {
     const source = destination.includes("/dir/") ? "/webdav/dir" : "/webdav/a.txt";
@@ -316,7 +445,13 @@ describe("hidden files and path safety", () => {
     writeFile(hostDir(".env"), "TOKEN=1");
   });
 
-  it.each(["/webdav/config.json", "/webdav/Config.JSON", "/webdav/.env", "/webdav/%2Eenv"])(
+  it.each([
+    "/webdav/config.json",
+    "/webdav/Config.JSON",
+    `/webdav/${TEMP}`,
+    "/webdav/%2Econfig.json.0123456789ab.tmp",
+    "/webdav/sub/.post.md.abcdef012345.tmp",
+  ])(
     "404s GET %s",
     async (path) => {
       expect((await dav("GET", path)).status).toBe(404);
@@ -325,17 +460,30 @@ describe("hidden files and path safety", () => {
 
   it.each([
     ["PUT", "/webdav/config.json"],
-    ["PUT", "/webdav/.env"],
-    ["PUT", "/webdav/sub/.git/x"],
+    ["PUT", `/webdav/${TEMP}`],
+    ["PUT", "/webdav/sub/.x.0123456789ab.tmp"],
     ["DELETE", "/webdav/config.json"],
     ["MOVE", "/webdav/config.json"],
-    ["COPY", "/webdav/.env"],
+    ["COPY", `/webdav/${TEMP}`],
     ["LOCK", "/webdav/config.json"],
   ])("refuses %s %s with 403", async (method, path) => {
     const res = await dav(method, path, { body: method === "PUT" ? "{}" : undefined, headers: { Destination: "/webdav/leak.txt" } });
     expect(res.status).toBe(403);
     expect(readFileSync(hostDir("config.json"), "utf8")).toBe(secret);
     expect(existsSync(hostDir("leak.txt"))).toBe(false);
+  });
+
+  it("serves other dot-files, which the public site never does", async () => {
+    expect(await (await dav("GET", "/webdav/.env")).text()).toBe("TOKEN=1");
+  });
+
+  it("round-trips an Obsidian settings folder", async () => {
+    expect((await dav("MKCOL", "/webdav/.obsidian")).status).toBe(201);
+    expect((await dav("PUT", "/webdav/.obsidian/app.json", { body: '{"a":1}' })).status).toBe(201);
+    expect(await (await dav("GET", "/webdav/.obsidian/app.json")).text()).toBe('{"a":1}');
+    const listing = await hrefs(await dav("PROPFIND", "/webdav/", { headers: { Depth: "infinity" } }));
+    expect(listing).toEqual(["/webdav/", "/webdav/.env", "/webdav/.obsidian/", "/webdav/.obsidian/app.json"]);
+    expect(readdirSync(hostDir(".obsidian"))).toEqual(["app.json"]);
   });
 
   it("allows a nested config.json, which is not domain config", async () => {
@@ -375,8 +523,8 @@ describe("hidden files and path safety", () => {
     expect((await dav("DELETE", "/webdav/link/secret.txt")).status).toBe(403);
     expect(readdirSync(outside)).toEqual(["secret.txt"]);
 
-    const listing = await hrefs(await dav("PROPFIND", "/webdav/", { headers: { Depth: "1" } }));
-    expect(listing).toEqual(["/webdav/"]);
+    const listing = await hrefs(await dav("PROPFIND", "/webdav/", { headers: { Depth: "infinity" } }));
+    expect(listing).toEqual(["/webdav/", "/webdav/.env"]);
   });
 });
 

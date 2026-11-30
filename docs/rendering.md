@@ -8,7 +8,7 @@ get the raw source of a rendered file, and how to change the page templates.
 
 | Extension | Behavior |
 |-----------|----------|
-| `.md` | Rendered to HTML in a template, as `text/html`. The page title is the first `# H1`. Without one, the title is `siteTitle`, and without that, the file name. The page links to its source with `<link rel="alternate" type="text/markdown">`. Obsidian `[[wikilinks]]` become links; see [Obsidian wikilinks](wikilinks.md). YAML front matter is not rendered, and it can make the note private; see [Front matter and private notes](visibility.md). |
+| `.md` | Rendered to HTML in a template, as `text/html`. The page title is the first `# H1`. Without one, the title is `siteTitle`, and without that, the file name. The page links to its source with `<link rel="alternate" type="text/markdown">`. Obsidian `[[wikilinks]]` become links; see [Obsidian wikilinks](wikilinks.md). Other Obsidian syntax, such as `%%comments%%`, is handled too; see [Obsidian syntax](obsidian-syntax.md). YAML front matter is not rendered, and it can make the note private; see [Front matter and private notes](visibility.md). |
 | `.opml` | Rendered as a collapsible outline, as `text/html`. Each headline's `text` is rendered as inline Markdown, so links, `## ` headings, and raw HTML pass through. The attributes `flBulletedSubs` and `flNumberedSubs` mark a headline's children with bullets or numbers. `collapse="true"` starts a headline collapsed. The page title is the OPML `<head><title>`, then `siteTitle`, then the file name. The page links to its source with `<link rel="alternate" type="text/x-opml">`. Malformed OPML returns a plain-text 500. |
 | `.html`, `.htm` | Served as they are, as `text/html`. |
 | `.js` | Served as a static file, as `text/javascript`. Outpost never runs it. |
@@ -24,8 +24,9 @@ precedence over `defaultType` for a file with no extension. See
 A rendered file can also be served as its source:
 
 - For `.md`, send `Accept: text/markdown`, or add `?format=md` or
-  `?format=markdown`. Outpost returns the Markdown as `text/markdown`. With
-  `convertWikilinks` on, wikilinks in it become standard links; see
+  `?format=markdown`. Outpost returns the Markdown as `text/markdown`, without
+  its [`%%comments%%`](obsidian-syntax.md#comments). With `convertWikilinks`
+  on, wikilinks in it become standard links; see
   [Raw Markdown output](wikilinks.md#raw-markdown-output).
 - For `.opml`, send `Accept: text/x-opml`, or add `?format=opml`. Outpost
   returns the OPML XML as `text/x-opml`.

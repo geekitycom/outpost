@@ -3,7 +3,7 @@
 Outpost renders Obsidian-style `[[wikilinks]]` in Markdown pages, so a vault
 synced into a domain folder (for example over WebDAV) publishes with working
 links. This is always on. `[[` has no other meaning in Markdown. The raw
-source (`?format=md`) is served unchanged unless you turn on
+source (`?format=md`) keeps its wikilinks unless you turn on
 [raw Markdown conversion](#raw-markdown-output). Wikilinks inside code spans
 and fenced code blocks stay literal.
 
@@ -96,7 +96,8 @@ Markdown links in raw Markdown** on the [admin page](admin.md). The key
 With the setting on, the raw Markdown response (`?format=md`,
 `?format=markdown`, or `Accept: text/markdown`) has each wikilink replaced.
 Every other byte of the file is unchanged, including front matter, code spans,
-code blocks, and line endings. The `Content-Type` is still `text/markdown`.
+code blocks, and line endings, except that
+[comments](obsidian-syntax.md#comments) are always removed. The `Content-Type` is still `text/markdown`.
 
 | You write | The raw Markdown has |
 |-----------|----------------------|

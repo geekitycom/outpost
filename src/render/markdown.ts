@@ -4,6 +4,7 @@ import { Marked, marked, type Tokens } from "marked";
 import type { EffectiveConfig } from "../domainConfig.js";
 import { splitFrontMatter } from "../frontMatter.js";
 import type { ServeRequest } from "../serve.js";
+import { stripComments } from "./obsidian.js";
 import { convertWikilinks } from "./rawMarkdown.js";
 import { vaultFiles } from "../vault.js";
 import {
@@ -26,8 +27,9 @@ import {
  *
  * Content negotiation, mirroring `.opml`: when the request asks for raw
  * Markdown (`Accept: text/markdown`, or `?format=md` / `?format=markdown`), the
- * source is returned as `text/markdown` instead of the rendered page: untouched,
- * or with wikilinks turned into Markdown links when `convertWikilinks` is on.
+ * source is returned as `text/markdown` instead of the rendered page: the file
+ * without its `%%comments%%`, and with wikilinks turned into Markdown links
+ * when `convertWikilinks` is on.
  *
  * `roots` are the resolution roots to search for a `_templates/markdown.eta`
  * override; the embedded fallback is used when none supply one. `root` is the
@@ -40,7 +42,8 @@ export async function renderMarkdown(
   roots: string[] = [],
   root?: string,
 ): Promise<Response> {
-  const source = await readFile(filePath, "utf8");
+  // Comments are the author's private notes: no response ever carries them.
+  const source = stripComments(await readFile(filePath, "utf8"));
   const vault: Vault | undefined =
     root === undefined
       ? undefined

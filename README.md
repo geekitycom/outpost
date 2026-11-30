@@ -60,9 +60,11 @@ curl http://127.0.0.1:3000/            # the welcome page
 Put a reverse proxy such as Caddy in front of it for HTTPS. See
 [Deployment](docs/deployment.md).
 
-To run from a checkout instead, you need Node 24.22.1 or later:
+To run from a checkout instead, you need Node 24.22.1 or later. Node 25 and
+later no longer include corepack, so install it first on those versions:
 
 ```sh
+npm install -g corepack                # Node 25+ only
 corepack enable
 pnpm install
 pnpm dev                               # http://127.0.0.1:3000

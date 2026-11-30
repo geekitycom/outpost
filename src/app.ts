@@ -3,7 +3,12 @@ import { Hono } from "hono";
 import type { Context } from "hono";
 import type { Config } from "./config.js";
 import { normalizeHost, domainSearchRoots } from "./domains.js";
-import { effectiveConfig, loadDomainConfigCascade } from "./domainConfig.js";
+import { handleAdmin } from "./admin.js";
+import {
+  effectiveConfig,
+  loadDomainConfigCascade,
+  resolveAdmin,
+} from "./domainConfig.js";
 import { resolveInRoots } from "./resolve.js";
 import { serveFile } from "./serve.js";
 import {
@@ -58,7 +63,18 @@ export function createApp(config: Config): Hono {
     // Per-domain config.json overrides for this request (§4), merged down the
     // cascade (most-specific root wins). Read per request; missing/malformed
     // files degrade to global defaults.
-    const eff = effectiveConfig(config, loadDomainConfigCascade(roots));
+    const merged = loadDomainConfigCascade(roots);
+
+    // An enabled admin page shadows any file at its exact path (with or
+    // without a trailing slash); deeper paths fall through to normal serving.
+    const admin = resolveAdmin(merged.admin);
+    if (admin && (pathname === admin.path || pathname === `${admin.path}/`)) {
+      const res = await handleAdmin(c, { host, roots, admin, config });
+      log(c.req.method, host, pathname, res.status);
+      return res;
+    }
+
+    const eff = effectiveConfig(config, merged);
     // First root with a non-404 result wins (file, redirect, or short-circuit).
     const result = resolveInRoots(roots, pathname, eff);
 

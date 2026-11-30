@@ -1,6 +1,6 @@
 /**
- * Page templating for the self-contained renderers (Markdown, OPML, and the
- * 404 page).
+ * Page templating for the self-contained renderers (Markdown, OPML, the 404
+ * page, and the admin page).
  *
  * Templates are [Eta](https://eta.js.org) sources: `<%= it.x %>` HTML-escapes a
  * value, `<%~ it.x %>` emits it raw. The real, styled templates live as `.eta`
@@ -185,6 +185,70 @@ h1 { font-size: 4em; margin: 0; color: #59636e; }
 <% if (it.path) { %>
 <p><code><%= it.path %></code> could not be found.</p>
 <% } %>
+</main>
+</body>
+</html>
+`;
+
+/**
+ * Emergency admin page template used when no `_templates/admin.eta` is found
+ * in any root. Self-contained (inline CSS, no external assets, no scripts).
+ * Slots, all escaped: `host`, `action`, `filePath`, `fileExists`,
+ * `minPasswordLength`, optional `notice`/`error`, and `fields` (each with
+ * `key`, `label`, `help`, `value`, `placeholder`). The styled version ships as
+ * `domains.example/default/_templates/admin.eta`.
+ */
+export const ADMIN_FALLBACK = `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Admin: <%= it.host %></title>
+<style>
+:root { color-scheme: light dark; }
+body {
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  line-height: 1.5;
+  max-width: 36rem;
+  margin: 0 auto;
+  padding: 2rem 1rem;
+}
+label { display: block; font-weight: 600; margin-top: 1rem; }
+input { width: 100%; font: inherit; box-sizing: border-box; }
+.help, .hint { color: #59636e; font-size: 0.9em; margin: 0.25rem 0; }
+.error { color: #d1242f; }
+</style>
+</head>
+<body>
+<main>
+<h1>Settings for <code><%= it.host %></code></h1>
+<% if (it.notice) { %>
+<p class="notice" role="status"><%= it.notice %></p>
+<% } %>
+<% if (it.error) { %>
+<p class="error" role="alert"><%= it.error %></p>
+<% } %>
+<form method="post" action="<%= it.action %>">
+<fieldset>
+<legend>Content</legend>
+<p class="hint">Leave a field empty to inherit the value shown in grey.</p>
+<% it.fields.forEach(function (f) { %>
+<label for="<%= f.key %>"><%= f.label %></label>
+<input id="<%= f.key %>" name="<%= f.key %>" type="text" value="<%= f.value %>" placeholder="<%= f.placeholder %>">
+<p class="help"><%= f.help %></p>
+<% }) %>
+</fieldset>
+<fieldset>
+<legend>Change password</legend>
+<p class="hint">Leave both empty to keep the current password.</p>
+<label for="newPassword">New password</label>
+<input id="newPassword" name="newPassword" type="password" autocomplete="new-password" minlength="<%= it.minPasswordLength %>">
+<label for="confirmPassword">Confirm new password</label>
+<input id="confirmPassword" name="confirmPassword" type="password" autocomplete="new-password" minlength="<%= it.minPasswordLength %>">
+</fieldset>
+<p>Saves to <code><%= it.filePath %></code><% if (!it.fileExists) { %> (will be created)<% } %>.</p>
+<button type="submit">Save</button>
+</form>
 </main>
 </body>
 </html>

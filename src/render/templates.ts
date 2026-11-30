@@ -288,6 +288,8 @@ input[type="checkbox"] { width: auto; }
 label.check { font-weight: normal; }
 .help, .hint { color: #59636e; font-size: 0.9em; margin: 0.25rem 0; }
 .error { color: #d1242f; }
+.icons img { vertical-align: middle; margin-right: 0.5rem; }
+form + form { margin-top: 1.5rem; }
 </style>
 </head>
 <body>
@@ -342,6 +344,26 @@ label.check { font-weight: normal; }
 </fieldset>
 <p>Saves to <code><%= it.filePath %></code><% if (!it.fileExists) { %> (will be created)<% } %>.</p>
 <button type="submit">Save</button>
+</form>
+<form method="post" action="<%= it.action %>" enctype="multipart/form-data">
+<fieldset>
+<legend>Icons</legend>
+<p class="icons"><img src="/apple-touch-icon.png?v=<%= it.icons.version %>" width="60" height="60" alt="Touch icon"> <img src="/favicon-32x32.png?v=<%= it.icons.version %>" width="32" height="32" alt="Favicon"></p>
+<p class="hint"><% if (it.icons.custom) { %>This site uses its own icons from <code><%= it.icons.folder %></code>.<% } else { %>This site has no icons of its own, so it uses the inherited default icons.<% } %></p>
+<input name="action" type="hidden" value="favicon">
+<label for="image">Upload an image</label>
+<input id="image" name="image" type="file" accept="image/png,image/jpeg,image/webp,image/gif,image/svg+xml" required>
+<p class="help">PNG, JPEG, WebP, GIF, or SVG, up to 5 MB. A raster image must be at least 512 pixels on its longer side. A square image works best; other shapes are centered on a transparent square. Outpost makes every icon size and the web manifest from it.</p>
+<button type="submit">Upload icons</button>
+</fieldset>
+</form>
+<form method="post" action="<%= it.action %>">
+<fieldset>
+<legend>Reset icons</legend>
+<input name="action" type="hidden" value="favicon-reset">
+<label class="check"><input name="confirmReset" type="checkbox" required> I understand this deletes <%= it.icons.files.join(", ") %> from this site's folder.</label>
+<button type="submit">Reset to default icons</button>
+</fieldset>
 </form>
 </main>
 </body>

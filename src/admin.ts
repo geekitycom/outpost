@@ -1,4 +1,4 @@
-import { existsSync } from "node:fs";
+import { existsSync, statSync } from "node:fs";
 import { join } from "node:path";
 import type { Context } from "hono";
 import { checkBasicAuth, hashPassword, MIN_PASSWORD_LENGTH } from "./auth.js";
@@ -17,6 +17,14 @@ import {
   type DomainConfig,
   type WebdavConfig,
 } from "./domainConfig.js";
+import {
+  FAVICON_FILES,
+  generateFavicons,
+  MAX_FAVICON_BYTES,
+  presentFavicons,
+  removeFavicons,
+  writeFavicons,
+} from "./favicon.js";
 import type { Visibility } from "./frontMatter.js";
 import {
   ADMIN_FALLBACK,
@@ -52,6 +60,19 @@ const FIELDS: Record<ContentKey, { label: string; help: string }> = {
 };
 
 type Values = Record<ContentKey, string>;
+
+type Status = 200 | 400 | 413 | 500;
+
+/** Room for the multipart framing and the other fields around an upload. */
+const MAX_BODY_BYTES = MAX_FAVICON_BYTES + 64 * 1024;
+const TOO_LARGE = `The image is larger than ${MAX_FAVICON_BYTES / 1024 / 1024} MB.`;
+
+/** Success messages after a POST/redirect/GET, by the `done` query value. */
+const NOTICES = new Map([
+  ["saved", "Settings saved."],
+  ["icons", "Icons updated."],
+  ["icons-reset", "Icons reset to the defaults."],
+]);
 
 /** The submitted WebDAV section; `path` is empty to inherit. */
 interface WebdavForm {
@@ -100,8 +121,8 @@ export async function handleAdmin(
 
   const method = c.req.method;
   if (method === "GET" || method === "HEAD") {
-    const saved = new URL(c.req.url).searchParams.get("saved") === "1";
-    return renderForm(c, ctx, 200, saved ? { notice: "Settings saved." } : {});
+    const done = new URL(c.req.url).searchParams.get("done");
+    return renderForm(c, ctx, 200, { notice: NOTICES.get(done ?? "") });
   }
   if (method !== "POST") {
     c.header("Allow", "GET, HEAD, POST");
@@ -111,12 +132,11 @@ export async function handleAdmin(
     return c.text("Forbidden: cross-origin request", 403);
   }
 
-  let body: Record<string, unknown>;
-  try {
-    body = await c.req.parseBody();
-  } catch {
-    body = {};
-  }
+  const body = await readBody(c.req.raw);
+  if (body === "too-large") return renderForm(c, ctx, 413, { error: TOO_LARGE });
+  if (body.action === "favicon") return saveFavicons(c, ctx, body.image);
+  if (body.action === "favicon-reset") return resetFavicons(c, ctx, body.confirmReset === "on");
+
   const form = parseForm(body);
   if (!form.ok) return renderForm(c, ctx, 400, form);
 
@@ -142,7 +162,72 @@ export async function handleAdmin(
     console.error(`Outpost: admin save failed for ${ctx.host}: ${message}`);
     return renderForm(c, ctx, 500, { ...form, error: `Could not save: ${message}` });
   }
-  return c.redirect(`${ctx.admin.path}?saved=1`, 303);
+  return c.redirect(`${ctx.admin.path}?done=saved`, 303);
+}
+
+/**
+ * Read a form body of at most {@link MAX_BODY_BYTES}, stopping as soon as it
+ * passes the limit. The last value of a repeated field wins. A body that is
+ * not a form reads as no fields.
+ */
+async function readBody(req: Request): Promise<Record<string, string | File> | "too-large"> {
+  if (Number(req.headers.get("content-length") ?? 0) > MAX_BODY_BYTES) return "too-large";
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  if (req.body) {
+    for await (const chunk of req.body) {
+      size += chunk.length;
+      if (size > MAX_BODY_BYTES) return "too-large";
+      chunks.push(chunk);
+    }
+  }
+  try {
+    const parsed = await new Response(Buffer.concat(chunks), {
+      headers: { "content-type": req.headers.get("content-type") ?? "" },
+    }).formData();
+    return Object.fromEntries(parsed);
+  } catch {
+    return {};
+  }
+}
+
+/** Generate the icon set from the uploaded image and write it to the host folder. */
+async function saveFavicons(
+  c: Context,
+  ctx: AdminContext,
+  image: string | File | undefined,
+): Promise<Response> {
+  if (!(image instanceof File) || image.size === 0) {
+    return renderForm(c, ctx, 400, { error: "Choose an image to upload." });
+  }
+  if (image.size > MAX_FAVICON_BYTES) return renderForm(c, ctx, 413, { error: TOO_LARGE });
+
+  const name = loadDomainConfigCascade(ctx.roots).siteTitle ?? ctx.host;
+  const result = await generateFavicons(new Uint8Array(await image.arrayBuffer()), name);
+  if (!result.ok) return renderForm(c, ctx, 400, { error: result.error });
+  try {
+    writeFavicons(hostFolder(ctx.host, ctx.config), result.files);
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    console.error(`Outpost: favicon save failed for ${ctx.host}: ${message}`);
+    return renderForm(c, ctx, 500, { error: `Could not save the icons: ${message}` });
+  }
+  return c.redirect(`${ctx.admin.path}?done=icons`, 303);
+}
+
+/** Delete the host's own icon files so the cascade's defaults show again. */
+function resetFavicons(c: Context, ctx: AdminContext, confirmed: boolean): Response {
+  if (!confirmed) {
+    return renderForm(c, ctx, 400, { error: "Tick the box to confirm the reset." });
+  }
+  try {
+    removeFavicons(hostFolder(ctx.host, ctx.config));
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    console.error(`Outpost: favicon reset failed for ${ctx.host}: ${message}`);
+    return renderForm(c, ctx, 500, { error: `Could not reset the icons: ${message}` });
+  }
+  return c.redirect(`${ctx.admin.path}?done=icons-reset`, 303);
 }
 
 function loadLayers(ctx: AdminContext): Layers {
@@ -318,7 +403,7 @@ function hasControlChars(value: string): boolean {
 function renderForm(
   c: Context,
   ctx: AdminContext,
-  status: 200 | 400 | 500,
+  status: Status,
   state: { notice?: string; error?: string } & Partial<Submitted>,
 ): Response {
   const { folder, own, inherited } = loadLayers(ctx);
@@ -335,6 +420,7 @@ function renderForm(
   };
 
   const filePath = join(folder, "config.json");
+  const icons = presentFavicons(folder);
   const data = {
     host: ctx.host,
     action: ctx.admin.path,
@@ -358,6 +444,16 @@ function renderForm(
       placeholder: inherited.webdav?.path ?? "/webdav",
       readOnly: state.webdav?.readOnly ?? merged.webdav?.readOnly === true,
       url: live && `${origin}${live.path}/`,
+    },
+    icons: {
+      folder,
+      files: FAVICON_FILES,
+      custom: icons.length > 0,
+      // Changes whenever the host's icons change, so the preview skips the cache.
+      version: Math.max(
+        0,
+        ...icons.map((name) => statSync(join(folder, name), { throwIfNoEntry: false })?.mtimeMs ?? 0),
+      ),
     },
   };
   const source = loadTemplateSource(ctx.roots, "admin") ?? ADMIN_FALLBACK;

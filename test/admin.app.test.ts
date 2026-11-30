@@ -198,11 +198,11 @@ describe("admin save", () => {
     writeConfig("default", { admin: enabledDefault });
     const res = await post("site.test", { siteTitle: "  New Title  ", defaultExtension: ".MD" });
     expect(res.status).toBe(303);
-    expect(res.headers.get("location")).toBe("/admin?saved=1");
+    expect(res.headers.get("location")).toBe("/admin?done=saved");
     expect(readJson("site.test")).toEqual({ siteTitle: "New Title", defaultExtension: "md" });
     expect(readJson("default")).toEqual({ admin: enabledDefault });
 
-    const after = await request("/admin?saved=1", "site.test", { headers: { Authorization: auth("andrew", "plainpass") } });
+    const after = await request("/admin?done=saved", "site.test", { headers: { Authorization: auth("andrew", "plainpass") } });
     expect(await after.text()).toContain("Settings saved.");
   });
 

@@ -175,6 +175,43 @@ ul.outline, ul.outline ul, ul.outline ol { list-style: none; margin: 0; padding-
 `;
 
 /**
+ * Emergency Obsidian Bases page template used when no `_templates/base.eta` is
+ * found in any root. Self-contained (inline CSS, no external assets, no
+ * scripts). Slots: `title`/`markdownHref` (escaped) and `body` (the views,
+ * already-built HTML). The styled version ships as
+ * `domains.example/default/_templates/base.eta`.
+ */
+export const BASE_FALLBACK = `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title><%= it.title %></title>
+<link rel="alternate" type="text/markdown" href="<%= it.markdownHref %>" title="Markdown">
+<style>
+:root { color-scheme: light dark; }
+body {
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  line-height: 1.5;
+  max-width: 52rem;
+  margin: 0 auto;
+  padding: 2rem 1rem;
+}
+table { width: 100%; border-collapse: collapse; }
+th, td { text-align: left; padding: 0.25rem 0.5rem; }
+.base-warning, .base-view-type { color: #59636e; font-size: 0.9em; }
+</style>
+</head>
+<body>
+<main>
+<h1><%= it.title %></h1>
+<%~ it.body %>
+</main>
+</body>
+</html>
+`;
+
+/**
  * Emergency 404 page template used when no `_templates/404.eta` is found in any
  * root. Self-contained (inline CSS, no external assets, no scripts). The
  * optional `path` slot names the missing resource when the caller supplies it.

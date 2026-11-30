@@ -4,6 +4,7 @@ import type { EffectiveConfig } from "./domainConfig.js";
 import { contentTypeForExtension, effectiveExtension } from "./mime.js";
 import { renderMarkdown } from "./render/markdown.js";
 import { renderOpml } from "./render/opml.js";
+import { renderBase } from "./bases/render.js";
 
 /**
  * The slice of request info that renderers need for content negotiation
@@ -52,6 +53,9 @@ export async function serveFile(
       return renderMarkdown(filePath, config, request, roots, root);
     case ".opml":
       return renderOpml(filePath, config, request, roots);
+    case ".base":
+      if (root !== undefined) return renderBase(filePath, config, request, roots, root);
+      return serveStatic(filePath, config, ext);
     default:
       return serveStatic(filePath, config, ext);
   }

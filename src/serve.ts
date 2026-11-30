@@ -18,6 +18,8 @@ export interface ServeRequest {
   format?: string | undefined;
   /** The site's origin (`https://host`), for absolute URLs in raw Markdown. */
   origin?: string | undefined;
+  /** The request's URL path, as received; with `origin`, the page's URL. */
+  path?: string | undefined;
 }
 
 /**

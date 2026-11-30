@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises";
 import { basename, extname, relative, sep } from "node:path";
 import { Marked, marked, type Token, type Tokens } from "marked";
 import type { EffectiveConfig } from "../domainConfig.js";
-import { splitFrontMatter } from "../frontMatter.js";
+import { frontMatterString, splitFrontMatter } from "../frontMatter.js";
 import type { ServeRequest } from "../serve.js";
 import {
   calloutTitle,
@@ -12,8 +12,9 @@ import {
   type CalloutToken,
 } from "./obsidian.js";
 import { convertObsidianMarkdown } from "./rawMarkdown.js";
-import { vaultFiles } from "../vault.js";
+import { vaultIndex, type VaultIndex } from "../vault.js";
 import {
+  parseWikilink,
   resolveWikilink,
   slugify,
   viewWikilink,
@@ -54,7 +55,7 @@ export async function renderMarkdown(
       ? undefined
       : {
           sourcePath: relative(root, filePath).split(sep).join("/"),
-          files: () => vaultFiles(root, config),
+          index: () => vaultIndex(root, config),
         };
 
   if (wantsRawMarkdown(request)) {
@@ -69,9 +70,11 @@ export async function renderMarkdown(
   }
 
   // A per-domain siteTitle (§4) overrides the file-name fallback used when the
-  // document has no `# H1` of its own.
+  // document has no title of its own.
   const fallbackTitle = config.siteTitle ?? basename(filePath, extname(filePath));
   const template = loadTemplateSource(roots, "markdown") ?? MARKDOWN_FALLBACK;
+  const pageUrl =
+    request.origin && request.path ? request.origin + request.path : undefined;
   const html = renderMarkdownPage(
     source,
     fallbackTitle,
@@ -79,6 +82,7 @@ export async function renderMarkdown(
     roots,
     basename(filePath),
     vault,
+    pageUrl,
   );
   return new Response(html, {
     status: 200,
@@ -89,8 +93,11 @@ export async function renderMarkdown(
 /** `?format=` values that ask for the raw Markdown source. */
 const RAW_FORMATS = new Set(["md", "markdown"]);
 
-/** True when the client asked for the raw Markdown rather than rendered HTML. */
-function wantsRawMarkdown(request: ServeRequest): boolean {
+/**
+ * True when the client asked for raw Markdown rather than rendered HTML:
+ * `?format=md` or `?format=markdown`, or `text/markdown` in `Accept`.
+ */
+export function wantsRawMarkdown(request: ServeRequest): boolean {
   const format = request.format?.toLowerCase();
   if (format !== undefined && RAW_FORMATS.has(format)) return true;
   const accept = request.accept?.toLowerCase() ?? "";
@@ -99,12 +106,15 @@ function wantsRawMarkdown(request: ServeRequest): boolean {
 
 /**
  * Turn Markdown source into a complete HTML page string. Front matter is
- * dropped; only the body renders.
+ * not rendered; only the body is.
  *
- * The page `<title>` is the first `# H1` heading's text, falling back to
- * `fallbackTitle` (the file's base name) when there is no H1 — mirroring the
- * legacy behavior. The rendered body is wrapped in the given `template` (the
- * embedded fallback by default), whose `<%= %>` escapes the raw title. `roots`
+ * The page `<title>` is the front matter's `title`, then the first `# H1`
+ * heading's text, then `fallbackTitle` (`siteTitle`, else the file's base
+ * name). Front matter `description` and `image` (or `cover`) feed the
+ * page's description and Open Graph tags; `pageUrl`, the page's absolute
+ * URL, is `og:url` and the base a relative image resolves against. The
+ * rendered body is wrapped in the given `template` (the embedded fallback by
+ * default), whose `<%= %>` escapes every text value. `roots`
  * let a shipped template's `layout(...)`/`include(...)` resolve across the
  * cascade; the embedded fallback ignores them.
  *
@@ -122,14 +132,48 @@ export function renderMarkdownPage(
   roots: string[] = [],
   fileName: string = "",
   vault?: Vault,
+  pageUrl?: string,
 ): string {
-  const { body: markdown } = splitFrontMatter(source);
-  const title = extractTitle(markdown) ?? fallbackTitle;
+  const { body: markdown, data } = splitFrontMatter(source);
+  const title = frontMatterString(data, "title") ?? extractTitle(markdown) ?? fallbackTitle;
+  const description = frontMatterString(data, "description");
+  const imageRef = frontMatterString(data, "image") ?? frontMatterString(data, "cover");
+  const image = imageUrl(imageRef, pageUrl, vaultResolver(vault));
   const body = pageMarked(vault).parse(markdown, { async: false });
   const markdownHref = fileName
     ? `${encodeURIComponent(fileName)}?format=md`
     : "?format=md";
-  return renderTemplate(template, { title, body, markdownHref }, roots);
+  return renderTemplate(
+    template,
+    { title, body, markdownHref, description, image, url: pageUrl },
+    roots,
+  );
+}
+
+/**
+ * The absolute `http(s)` URL of a front matter image: a URL, a path relative
+ * to the page, or an Obsidian `[[wikilink]]` to a file in the vault.
+ * `undefined` when it names nothing that can be made absolute.
+ */
+function imageUrl(
+  ref: string | undefined,
+  pageUrl: string | undefined,
+  resolve: (target: string) => string | undefined,
+): string | undefined {
+  if (ref === undefined) return undefined;
+  const link = parseWikilink(ref.replace(/^!/, ""))?.link;
+  let href: string | undefined = ref;
+  if (link !== undefined) {
+    const path = resolve(link.target);
+    href = path === undefined ? undefined : `/${path.split("/").map(encodeURIComponent).join("/")}`;
+  }
+  if (href === undefined) return undefined;
+  try {
+    const url = new URL(href, pageUrl);
+    return url.protocol === "http:" || url.protocol === "https:" ? url.href : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 /** First `# H1` heading text, or `undefined` if the document has none. */
@@ -142,22 +186,22 @@ function extractTitle(source: string): string | undefined {
   return undefined;
 }
 
-/** Where a page sits in its vault, and the vault's files (listed on demand). */
+/** Where a page sits in its vault, and the vault's index (built on demand). */
 export interface Vault {
   /** The page's path relative to the vault root, POSIX separators. */
   sourcePath: string;
-  files: () => readonly string[];
+  index: () => VaultIndex;
 }
 
 /**
- * Resolve a page's wikilink targets within `vault`, which lists its files
- * only on the first call. Without a vault nothing resolves.
+ * Resolve a page's wikilink targets within `vault`, whose index is read only
+ * on the first call. Without a vault nothing resolves.
  */
 function vaultResolver(vault: Vault | undefined): (target: string) => string | undefined {
-  let files: readonly string[] | undefined;
+  let index: VaultIndex | undefined;
   return (target) => {
-    files ??= vault?.files() ?? [];
-    return resolveWikilink(target, vault?.sourcePath ?? "", files);
+    index ??= vault?.index() ?? { files: [], aliases: new Map() };
+    return resolveWikilink(target, vault?.sourcePath ?? "", index.files, index.aliases);
   };
 }
 

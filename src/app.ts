@@ -90,6 +90,14 @@ export function createApp(config: Config): Hono {
     const eff = effectiveConfig(config, merged);
     // First root with a non-404 result wins (file, redirect, or short-circuit).
     const result = resolveInRoots(roots, pathname, eff);
+    // The request slice renderers need for content negotiation (§3.3: raw
+    // Markdown or OPML via the Accept header or ?format=) and absolute URLs.
+    const request = {
+      accept: c.req.header("accept"),
+      format: url.searchParams.get("format") ?? undefined,
+      origin: requestOrigin(url, (name) => c.req.header(name), config.trustForwardedHeaders),
+      path: pathname,
+    };
 
     switch (result.kind) {
       case "redirect": {
@@ -98,25 +106,24 @@ export function createApp(config: Config): Hono {
         return c.redirect(location, 301);
       }
       case "file": {
-        // Thread the request slice renderers need for content negotiation
-        // (§3.3: `.opml` raw-OPML via Accept header or ?format=opml) and the
-        // cascade roots so `.md`/`.opml` pick up `_templates/*.eta` overrides.
-        const res = await serveFile(
-          result.path,
-          eff,
-          {
-            accept: c.req.header("accept"),
-            format: url.searchParams.get("format") ?? undefined,
-            origin: requestOrigin(url, (name) => c.req.header(name), config.trustForwardedHeaders),
-          },
-          roots,
-          result.root,
-        );
+        // The cascade roots let `.md`/`.opml` pick up `_templates/*.eta` overrides.
+        const res = await serveFile(result.path, eff, request, roots, result.root);
+        // A folder URL answered by its index names the file it served.
+        if (result.location !== undefined) {
+          res.headers.set("content-location", result.location);
+        }
         log(c.req.method, host, pathname, res.status);
         return res;
       }
       case "directory": {
-        const res = renderDirectory(result.dir, result.root, result.segments, roots, eff);
+        const res = renderDirectory(
+          result.dir,
+          result.root,
+          result.segments,
+          roots,
+          eff,
+          request,
+        );
         log(c.req.method, host, pathname, res.status);
         return res;
       }

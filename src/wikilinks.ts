@@ -136,8 +136,8 @@ function imageAlias(alias: string | undefined): {
   return { alt: alt === "" ? undefined : alt, width: size?.[1], height: size?.[2] };
 }
 
-/** Case- and normalization-insensitive comparison key for a path. */
-function key(path: string): string {
+/** Case- and normalization-insensitive comparison key for a path or alias. */
+export function nameKey(path: string): string {
   return path.normalize("NFC").toLowerCase();
 }
 
@@ -150,7 +150,7 @@ const keyedLists = new WeakMap<
 function keyedFiles(files: readonly string[]): { path: string; key: string }[] {
   let keyed = keyedLists.get(files);
   if (keyed === undefined) {
-    keyed = files.map((path) => ({ path, key: key(path) }));
+    keyed = files.map((path) => ({ path, key: nameKey(path) }));
     keyedLists.set(files, keyed);
   }
   return keyed;
@@ -181,21 +181,24 @@ function segmentCount(path: string): number {
  * - Otherwise an exact vault-root path wins, then any file whose path ends
  *   with the target on a whole segment boundary.
  * - Each form tries the target as written, then with `.md` appended.
- * - Among several suffix matches, the one sharing the most leading folders
- *   with the source wins, then the shallowest, then the first by path.
- *   Obsidian publishes no tie-break; this one matches what it was seen to do
- *   (`[[Dup]]` from `y/Source.md` opens `y/z/Dup.md` over `x/Dup.md`).
+ * - Only when no path matches, a note whose `aliases` (keyed in `aliases`
+ *   by {@link nameKey}) include the target.
+ * - Among several suffix or alias matches, the one sharing the most leading
+ *   folders with the source wins, then the shallowest, then the first by
+ *   path. Obsidian publishes no tie-break; this one matches what it was seen
+ *   to do (`[[Dup]]` from `y/Source.md` opens `y/z/Dup.md` over `x/Dup.md`).
  */
 export function resolveWikilink(
   target: string,
   sourcePath: string,
   files: readonly string[],
+  aliases: ReadonlyMap<string, readonly string[]> = new Map(),
 ): string | undefined {
   const t = target.trim();
   if (t === "") return undefined;
   const keyed = keyedFiles(files);
   const exact = (path: string) => {
-    for (const name of [key(path), `${key(path)}.md`]) {
+    for (const name of [nameKey(path), `${nameKey(path)}.md`]) {
       const hit = keyed.find((f) => f.key === name);
       if (hit) return hit.path;
     }
@@ -211,19 +214,25 @@ export function resolveWikilink(
 
   const found = exact(t);
   if (found !== undefined) return found;
-  const suffixes = [`/${key(t)}`, `/${key(t)}.md`];
+  const suffixes = [`/${nameKey(t)}`, `/${nameKey(t)}.md`];
   const matches = keyed
     .filter((f) => suffixes.some((s) => f.key.endsWith(s)))
     .map((f) => f.path);
-  const sourceDirs = key(sourcePath).split("/").slice(0, -1);
-  const shared = (path: string) => sharedFolders(key(path), sourceDirs);
-  matches.sort(
+  if (matches.length > 0) return nearest(matches, sourcePath);
+  const claims = aliases.get(nameKey(t));
+  return claims === undefined ? undefined : nearest(claims, sourcePath);
+}
+
+/** The candidate {@link resolveWikilink}'s tie-break picks for `sourcePath`. */
+function nearest(paths: readonly string[], sourcePath: string): string | undefined {
+  const sourceDirs = nameKey(sourcePath).split("/").slice(0, -1);
+  const shared = (path: string) => sharedFolders(nameKey(path), sourceDirs);
+  return [...paths].sort(
     (a, b) =>
       shared(b) - shared(a) ||
       segmentCount(a) - segmentCount(b) ||
-      (key(a) < key(b) ? -1 : key(a) > key(b) ? 1 : 0),
-  );
-  return matches[0];
+      (nameKey(a) < nameKey(b) ? -1 : nameKey(a) > nameKey(b) ? 1 : 0),
+  )[0];
 }
 
 /**

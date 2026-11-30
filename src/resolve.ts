@@ -5,8 +5,12 @@ import { isPrivateNote } from "./visibility.js";
 
 /** Outcome of resolving a URL path within a domain folder (§3.2). */
 export type ResolveResult =
-  /** `root` is the domain folder the file was found in. */
-  | { kind: "file"; path: string; root: string }
+  /**
+   * `root` is the domain folder the file was found in. `location` is set when
+   * a folder URL is answered by its index file: that file's own URL path,
+   * percent-encoded, for a `Content-Location` header.
+   */
+  | { kind: "file"; path: string; root: string; location?: string }
   | { kind: "redirect"; location: string }
   /**
    * A directory with no index file, in a domain with `directoryListing` on.
@@ -106,7 +110,7 @@ export function resolvePath(
       const location = "/" + [...segments, ""].join("/");
       return { kind: "redirect", location };
     }
-    const index = resolveIndex(candidate, folderAbs, config);
+    const index = resolveIndex(candidate, folderAbs, config, segments);
     if (
       index.kind === "notFound" &&
       config.directoryListing === true &&
@@ -156,18 +160,22 @@ export function resolveInRoots(
 
 /**
  * Look for `<indexFilename>.<ext>` in a directory and serve the first match.
- * A private Markdown index counts as absent.
+ * A private Markdown index counts as absent. `segments` are the directory's
+ * decoded URL path segments.
  */
 function resolveIndex(
   dir: string,
   folderAbs: string,
   config: EffectiveConfig,
+  segments: string[],
 ): ResolveResult {
   for (const ext of INDEX_EXTENSIONS) {
-    const candidate = join(dir, `${config.indexFilename}.${ext}`);
+    const name = `${config.indexFilename}.${ext}`;
+    const candidate = join(dir, name);
     const st = statOrNull(candidate);
     if (st?.isFile() && isInside(candidate, folderAbs) && !isPrivateNote(candidate, config)) {
-      return { kind: "file", path: candidate, root: folderAbs };
+      const location = `/${[...segments, name].map(encodeURIComponent).join("/")}`;
+      return { kind: "file", path: candidate, root: folderAbs, location };
     }
   }
   return { kind: "notFound" };

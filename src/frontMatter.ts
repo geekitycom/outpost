@@ -89,6 +89,35 @@ export function noteVisibility(
   return frontMatterVisibility(data, malformed) ?? defaultVisibility;
 }
 
+/** The value of key `name` as a non-empty trimmed string, else `undefined`. */
+export function frontMatterString(
+  data: Record<string, unknown> | undefined,
+  name: string,
+): string | undefined {
+  const value = data?.[name];
+  if (typeof value !== "string") return undefined;
+  const text = value.trim();
+  return text === "" ? undefined : text;
+}
+
+/**
+ * A note's aliases: `aliases`, then `alias`, each a YAML list or a single
+ * string, as Obsidian accepts. Numbers count as text; empty entries are dropped.
+ */
+export function frontMatterAliases(data: Record<string, unknown> | undefined): string[] {
+  const out: string[] = [];
+  for (const name of ["aliases", "alias"]) {
+    const value = data?.[name];
+    const items: unknown[] = Array.isArray(value) ? value : [value];
+    for (const item of items) {
+      if (typeof item !== "string" && typeof item !== "number") continue;
+      const text = String(item).trim();
+      if (text !== "") out.push(text);
+    }
+  }
+  return out;
+}
+
 /** `true`, `1`, `"true"`, `"1"` → true; their opposites → false; else unset. */
 function flag(value: unknown): boolean | undefined {
   if (value === true || value === 1) return true;

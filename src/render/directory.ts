@@ -1,8 +1,12 @@
 import { readdirSync, statSync, type Stats } from "node:fs";
 import { join } from "node:path";
 import type { EffectiveConfig } from "../domainConfig.js";
+import { effectiveExtension } from "../mime.js";
 import { isInside, isServableName } from "../resolve.js";
-import { isPrivateNote } from "../visibility.js";
+import type { ServeRequest } from "../serve.js";
+import { servedMeta } from "../visibility.js";
+import { wantsRawMarkdown } from "./markdown.js";
+import { absolute, escapeText } from "./rawMarkdown.js";
 import {
   DIRECTORY_FALLBACK,
   loadTemplateSource,
@@ -15,6 +19,8 @@ export interface DirectoryEntry {
   /** Absolute URL path, percent-encoded per segment; directories end in `/`. */
   href: string;
   isDirectory: boolean;
+  /** A note's front matter `title`, if it has one. */
+  title: string | undefined;
   /** Bytes, for files only. */
   size: number | undefined;
   /** `size` for people (e.g. `1.2 KB`); empty for directories. */
@@ -27,8 +33,10 @@ export interface DirectoryEntry {
 
 /**
  * Render the listing of `dir`, which lives in the domain folder `root` at the
- * decoded URL path `segments`, as an HTML page. The page comes from the first
+ * decoded URL path `segments`. The HTML page comes from the first
  * `_templates/directory.eta` across `roots`, else {@link DIRECTORY_FALLBACK}.
+ * A request that asks for raw Markdown, by the rules a note's raw Markdown
+ * follows, gets a Markdown list of links instead.
  */
 export function renderDirectory(
   dir: string,
@@ -36,17 +44,50 @@ export function renderDirectory(
   segments: string[],
   roots: string[],
   config: EffectiveConfig,
+  request: ServeRequest = {},
 ): Response {
   const entries = listEntries(dir, root, segments, config);
   const path = `/${segments.map((s) => `${s}/`).join("")}`;
   const parent =
     segments.length === 0 ? undefined : hrefFor(segments.slice(0, -1), true);
+  if (wantsRawMarkdown(request)) {
+    return new Response(markdownListing(path, parent, entries, config, request.origin ?? ""), {
+      status: 200,
+      headers: { "content-type": "text/markdown; charset=utf-8" },
+    });
+  }
   const source = loadTemplateSource(roots, "directory") ?? DIRECTORY_FALLBACK;
   const html = renderTemplate(source, { title: path, path, parent, entries }, roots);
   return new Response(html, {
     status: 200,
     headers: { "content-type": "text/html; charset=utf-8" },
   });
+}
+
+/**
+ * A listing as Markdown: the path as a heading, a link to the parent folder,
+ * then one link per entry. A folder shows its name and `/`; a note shows its
+ * front matter `title`, else its name without `.md`; another file shows its
+ * name. Links are absolute, after `origin`, as in converted raw Markdown.
+ */
+function markdownListing(
+  path: string,
+  parent: string | undefined,
+  entries: DirectoryEntry[],
+  config: EffectiveConfig,
+  origin: string,
+): string {
+  const link = (text: string, href: string) => `- [${escapeText(text)}](${absolute(href, origin)})`;
+  const lines = [`# ${escapeText(path)}`, ""];
+  if (parent !== undefined) lines.push(link("../", parent));
+  for (const e of entries) {
+    const isNote = !e.isDirectory && effectiveExtension(e.name, config) === ".md";
+    const text = e.isDirectory
+      ? `${e.name}/`
+      : (e.title ?? (isNote ? e.name.replace(/\.md$/i, "") : e.name));
+    lines.push(link(text, e.href));
+  }
+  return `${lines.join("\n")}\n`;
 }
 
 /**
@@ -73,11 +114,13 @@ function listEntries(
     }
     const isDirectory = st.isDirectory();
     if (!(isDirectory || st.isFile()) || !isInside(full, root)) continue;
-    if (!isDirectory && isPrivateNote(full, config)) continue;
+    const meta = isDirectory ? undefined : servedMeta(full, config);
+    if (!isDirectory && meta === undefined) continue;
     entries.push({
       name,
       href: hrefFor([...segments, name], isDirectory),
       isDirectory,
+      title: meta?.title,
       size: isDirectory ? undefined : st.size,
       sizeText: isDirectory ? "" : formatSize(st.size),
       modified: st.mtime.toISOString(),

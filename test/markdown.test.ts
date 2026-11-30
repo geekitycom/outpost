@@ -110,7 +110,7 @@ describe("renderMarkdownPage wikilinks", () => {
   const render = (md: string, sourcePath = "Folder/Other.md") =>
     renderMarkdownPage(md, "fb", undefined, [], "", {
       sourcePath,
-      files: () => files,
+      index: () => ({ files, aliases: new Map() }),
     });
 
   it("links to the resolved file, keeping its .md", () => {
@@ -199,9 +199,9 @@ describe("renderMarkdownPage wikilinks", () => {
     let listed = false;
     renderMarkdownPage("# Plain [link](x)", "fb", undefined, [], "", {
       sourcePath: "a.md",
-      files: () => {
+      index: () => {
         listed = true;
-        return [];
+        return { files: [], aliases: new Map() };
       },
     });
     expect(listed).toBe(false);

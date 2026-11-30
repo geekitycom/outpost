@@ -49,12 +49,12 @@ afterEach(() => {
 
 describe("front matter in a served note", () => {
   it("renders only the body, and raw Markdown keeps the file's bytes", async () => {
-    const source = "---\ntitle: Secret title\ntags: [x]\n---\n# Heading\n\nText.\n";
+    const source = "---\nnote: Secret text\ntags: [x]\n---\n# Heading\n\nText.\n";
     put("vault.test/a.md", source);
 
     const html = await (await get("/a.md")).text();
     expect(html).toContain("<h1");
-    expect(html).not.toContain("Secret title");
+    expect(html).not.toContain("Secret text");
     expect(html).not.toContain("tags:");
 
     expect(await (await get("/a.md?format=md")).text()).toBe(source);

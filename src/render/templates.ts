@@ -89,8 +89,10 @@ export function loadTemplateSource(
 /**
  * Emergency Markdown page template used when no `_templates/markdown.eta` is
  * found in any root. Self-contained (inline CSS, no external assets, no
- * scripts). Slots: `title`/`markdownHref` (escaped) and `body` (already-rendered HTML). The
- * full styled version ships as `domains.example/default/_templates/markdown.eta`.
+ * scripts). Slots: `title`/`markdownHref` (escaped), `body` (already-rendered
+ * HTML), and the optional `description`, `image`, and `url` (escaped) for the
+ * description and Open Graph tags. The full styled version ships as
+ * `domains.example/default/_templates/markdown.eta`.
  */
 export const MARKDOWN_FALLBACK = `<!doctype html>
 <html lang="en">
@@ -98,6 +100,22 @@ export const MARKDOWN_FALLBACK = `<!doctype html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title><%= it.title %></title>
+<% if (it.description) { %>
+<meta name="description" content="<%= it.description %>">
+<% } %>
+<% if (it.url) { %>
+<meta property="og:title" content="<%= it.title %>">
+<meta property="og:url" content="<%= it.url %>">
+<% if (it.description) { %>
+<meta property="og:description" content="<%= it.description %>">
+<% } %>
+<% if (it.image) { %>
+<meta property="og:image" content="<%= it.image %>">
+<meta name="twitter:card" content="summary_large_image">
+<% } else { %>
+<meta name="twitter:card" content="summary">
+<% } %>
+<% } %>
 <link rel="alternate" type="text/markdown" href="<%= it.markdownHref %>" title="Markdown">
 <style>
 :root { color-scheme: light dark; }
@@ -195,7 +213,7 @@ h1 { font-size: 4em; margin: 0; color: #59636e; }
  * Emergency directory listing template used when no `_templates/directory.eta`
  * is found in any root. Self-contained (inline CSS, no external assets, no
  * scripts). Slots, all escaped: `title`, `path`, optional `parent` (the parent
- * directory's href), and `entries` (each with `name`, `href`, `isDirectory`,
+ * directory's href), and `entries` (each with `name`, `href`, `isDirectory`, `title`,
  * `size`, `sizeText`, `modified`, `modifiedText`). The styled version ships as
  * `domains.example/default/_templates/directory.eta`.
  */

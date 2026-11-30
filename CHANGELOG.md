@@ -1,5 +1,38 @@
 # Changelog
 
+## [1.4.0](https://github.com/geekitycom/outpost/compare/outpost-v1.3.0...outpost-v1.4.0) (2026-11-30)
+
+
+### Features
+
+* **admin:** generate a domain's icon set from one uploaded image ([8eb774c](https://github.com/geekitycom/outpost/commit/8eb774c67865ff91ec1ac8970c404cb3e7b521d0))
+* **admin:** generate a domain's icon set from one uploaded image ([62c495c](https://github.com/geekitycom/outpost/commit/62c495c36fbf9d630a9885a0f30fc28774ff53b5))
+* **admin:** generate a domain's icon set from one uploaded image ([26cc349](https://github.com/geekitycom/outpost/commit/26cc349c65d28bfed0048eccdee5df1e095e9e3c))
+* **bases:** render Obsidian Bases and serve index.base ([d80f273](https://github.com/geekitycom/outpost/commit/d80f273e7c56714090fd6527bd819a81535518c6))
+* **bases:** render Obsidian Bases as pages and Markdown tables ([4d73f96](https://github.com/geekitycom/outpost/commit/4d73f96457698642a3ec63db01c885957e92c5e5))
+* **embeds:** transclude notes, sections, blocks, and bases ([4b86f75](https://github.com/geekitycom/outpost/commit/4b86f7536f59fbd663e4d2aea0f59ba27fe39121))
+* **embeds:** transclude notes, sections, blocks, and bases ([dd94e39](https://github.com/geekitycom/outpost/commit/dd94e39bfb0026c7be63235b439df43c4df18279))
+* **markdown:** convert all Obsidian syntax in raw Markdown ([87daaf7](https://github.com/geekitycom/outpost/commit/87daaf75959708884eab3041953992d3df311c81))
+* **markdown:** convert wikilinks in raw Markdown output ([bc0c76d](https://github.com/geekitycom/outpost/commit/bc0c76d6cbfbcb3f00a291b79783a8ca4ad85fec))
+* **markdown:** convert wikilinks in raw Markdown output ([a070236](https://github.com/geekitycom/outpost/commit/a070236dfca47727c8244e2319d2f412e339bd49))
+* **markdown:** front matter and per-note visibility ([3d70ef8](https://github.com/geekitycom/outpost/commit/3d70ef8b88731f05384f5a28c502ff2bd3982497))
+* **markdown:** parse front matter and add per-note visibility ([1071d4a](https://github.com/geekitycom/outpost/commit/1071d4af5cfa59b47bb88ac427cffeaccebf88d1))
+* **markdown:** render Obsidian comments, highlights, block ids, callouts ([2a933af](https://github.com/geekitycom/outpost/commit/2a933afe533bb4bb159bccaa2bcb94f3a3fe2e15))
+* **markdown:** render Obsidian highlights, block ids, and callouts ([951cdbe](https://github.com/geekitycom/outpost/commit/951cdbe75fc3f9e2c3c6f3d927e598b19288ab76))
+* serve BonBon folder URLs, listings, metadata, and aliases ([2a16100](https://github.com/geekitycom/outpost/commit/2a161004f7f45cd119e0b3c9c68a7cc3016ccd21))
+* **serve:** Content-Location, Markdown listings, page metadata, aliases ([2c6adc9](https://github.com/geekitycom/outpost/commit/2c6adc961a598f63b99f006cbd53246a465fd22e))
+
+
+### Bug Fixes
+
+* **bases:** one-line YAML errors and an accurate embed entry point ([c092635](https://github.com/geekitycom/outpost/commit/c0926351a0023c939fc32b874adff71fc0a22d61))
+* **markdown:** never serve Obsidian %%comments%% ([c5f2e0e](https://github.com/geekitycom/outpost/commit/c5f2e0e68876b6724575841b9a4f773e3edbe6f9))
+
+
+### Performance Improvements
+
+* **bases:** index file names for link cells and reuse one collator ([4cebd44](https://github.com/geekitycom/outpost/commit/4cebd44350267cdcffab29662f1b0ec6e3f45d20))
+
 ## [1.3.0](https://github.com/geekitycom/outpost/compare/outpost-v1.2.0...outpost-v1.3.0) (2026-11-30)
 
 

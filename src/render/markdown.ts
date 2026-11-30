@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises";
 import { basename, extname } from "node:path";
 import { marked } from "marked";
 import type { EffectiveConfig } from "../domainConfig.js";
+import type { ServeRequest } from "../serve.js";
 import {
   loadTemplateSource,
   MARKDOWN_FALLBACK,
@@ -13,24 +14,54 @@ import {
  * (`text/html`), per §3.3 / §5.2. Complexity (title extraction, templating)
  * lives behind this small interface so `serve.ts` just dispatches to it.
  *
+ * Content negotiation, mirroring `.opml`: when the request asks for raw
+ * Markdown (`Accept: text/markdown`, or `?format=md` / `?format=markdown`), the
+ * untouched source is returned as `text/markdown` instead of the rendered page.
+ *
  * `roots` are the resolution roots to search for a `_templates/markdown.eta`
  * override; the embedded fallback is used when none supply one.
  */
 export async function renderMarkdown(
   filePath: string,
   config: EffectiveConfig,
+  request: ServeRequest = {},
   roots: string[] = [],
 ): Promise<Response> {
   const source = await readFile(filePath, "utf8");
+
+  if (wantsRawMarkdown(request)) {
+    return new Response(source, {
+      status: 200,
+      headers: { "content-type": "text/markdown; charset=utf-8" },
+    });
+  }
+
   // A per-domain siteTitle (§4) overrides the file-name fallback used when the
   // document has no `# H1` of its own.
   const fallbackTitle = config.siteTitle ?? basename(filePath, extname(filePath));
   const template = loadTemplateSource(roots, "markdown") ?? MARKDOWN_FALLBACK;
-  const html = renderMarkdownPage(source, fallbackTitle, template, roots);
+  const html = renderMarkdownPage(
+    source,
+    fallbackTitle,
+    template,
+    roots,
+    basename(filePath),
+  );
   return new Response(html, {
     status: 200,
     headers: { "content-type": "text/html; charset=utf-8" },
   });
+}
+
+/** `?format=` values that ask for the raw Markdown source. */
+const RAW_FORMATS = new Set(["md", "markdown"]);
+
+/** True when the client asked for the raw Markdown rather than rendered HTML. */
+function wantsRawMarkdown(request: ServeRequest): boolean {
+  const format = request.format?.toLowerCase();
+  if (format !== undefined && RAW_FORMATS.has(format)) return true;
+  const accept = request.accept?.toLowerCase() ?? "";
+  return accept.includes("text/markdown");
 }
 
 /**
@@ -42,16 +73,24 @@ export async function renderMarkdown(
  * embedded fallback by default), whose `<%= %>` escapes the raw title. `roots`
  * let a shipped template's `layout(...)`/`include(...)` resolve across the
  * cascade; the embedded fallback ignores them.
+ *
+ * `fileName` is the served file's base name (e.g. `index.md`); it becomes the
+ * relative `?format=md` href the page advertises via `<link rel="alternate">`,
+ * so the link stays correct for an index served at a directory URL.
  */
 export function renderMarkdownPage(
   source: string,
   fallbackTitle: string,
   template: string = MARKDOWN_FALLBACK,
   roots: string[] = [],
+  fileName: string = "",
 ): string {
   const title = extractTitle(source) ?? fallbackTitle;
   const body = marked.parse(source, { async: false });
-  return renderTemplate(template, { title, body }, roots);
+  const markdownHref = fileName
+    ? `${encodeURIComponent(fileName)}?format=md`
+    : "?format=md";
+  return renderTemplate(template, { title, body, markdownHref }, roots);
 }
 
 /** First `# H1` heading text, or `undefined` if the document has none. */

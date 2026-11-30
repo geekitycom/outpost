@@ -25,4 +25,4 @@ if (password === undefined || password.length < MIN_PASSWORD_LENGTH) {
   );
   process.exit(1);
 }
-process.stdout.write(`${hashPassword(password)}\n`);
+process.stdout.write(`${await hashPassword(password)}\n`);

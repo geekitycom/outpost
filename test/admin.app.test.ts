@@ -141,14 +141,14 @@ describe("admin authentication", () => {
   });
 
   it("accepts a hashed credential", async () => {
-    writeConfig("default", { admin: { enabled: true, username: "andrew", passwordHash: hashPassword("hashedpass") } });
+    writeConfig("default", { admin: { enabled: true, username: "andrew", passwordHash: await hashPassword("hashedpass") } });
     const res = await request("/admin", "site.test", { headers: { Authorization: auth("andrew", "hashedpass") } });
     expect(res.status).toBe(200);
   });
 
   it("lets a host's passwordHash override the default's plaintext password", async () => {
     writeConfig("default", { admin: enabledDefault });
-    writeConfig("site.test", { admin: { passwordHash: hashPassword("hostpass1") } });
+    writeConfig("site.test", { admin: { passwordHash: await hashPassword("hostpass1") } });
     const old = await request("/admin", "site.test", { headers: { Authorization: auth("andrew", "plainpass") } });
     expect(old.status).toBe(401);
     const host = await request("/admin", "site.test", { headers: { Authorization: auth("andrew", "hostpass1") } });

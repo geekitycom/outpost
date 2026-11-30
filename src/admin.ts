@@ -62,7 +62,7 @@ export async function handleAdmin(
 ): Promise<Response> {
   c.header("Cache-Control", "no-store");
 
-  if (!checkBasicAuth(c.req.header("authorization"), ctx.admin.auth)) {
+  if (!(await checkBasicAuth(c.req.header("authorization"), ctx.admin.auth))) {
     c.header("WWW-Authenticate", 'Basic realm="Outpost admin", charset="UTF-8"');
     return c.text("Authentication required", 401);
   }
@@ -95,7 +95,7 @@ export async function handleAdmin(
     writeDomainSettings(
       hostFolder(ctx),
       form.values,
-      form.password === undefined ? undefined : hashPassword(form.password),
+      form.password === undefined ? undefined : await hashPassword(form.password),
     );
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);

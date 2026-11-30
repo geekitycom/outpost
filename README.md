@@ -26,6 +26,8 @@ What you get:
 - Each Markdown note is an HTML page, wrapped in a template that you can change.
 - `[[Wikilinks]]` and `![[image embeds]]` work, and resolve to the same note
   Obsidian would open.
+- Callouts, `==highlights==`, and `[[Note#^block]]` links render as they do in
+  Obsidian.
 - `%%Comments%%` stay private. The site never shows them, in HTML or in raw
   Markdown.
 - A folder without an `index.md` shows a list of its notes and subfolders.

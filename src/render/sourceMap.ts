@@ -82,12 +82,17 @@ function escapeRegExp(text: string): string {
   return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
-/** The tokens nested in `token`, in source order. */
+/**
+ * The tokens nested in `token`, in source order. A callout's `titleTokens`
+ * (its first line) come before its content.
+ */
 function childTokens(token: Token): Token[] {
   if (token.type === "list") return (token as Tokens.List).items;
   if (token.type === "table") {
     const { header, rows } = token as Tokens.Table;
     return [...header, ...rows.flat()].flatMap((cell) => cell.tokens);
   }
-  return "tokens" in token && Array.isArray(token.tokens) ? token.tokens : [];
+  const title = (token as { titleTokens?: Token[] }).titleTokens ?? [];
+  const own = "tokens" in token && Array.isArray(token.tokens) ? token.tokens : [];
+  return [...title, ...own];
 }

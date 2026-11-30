@@ -109,3 +109,66 @@ describe("%%comments%%", () => {
     expect(await raw("One %%x%%\r\n\r\nTwo\r\n")).toBe("One \r\n\r\nTwo\r\n");
   });
 });
+
+describe("==highlights==", () => {
+  it.each([
+    ["A ==big *deal*== here.", "A <mark>big <em>deal</em></mark> here."],
+    ["==🔴red==", "<mark>🔴red</mark>"],
+    ["`==code==`", "<code>==code==</code>"],
+    ["== spaced ==", "== spaced =="],
+  ])("renders %s", async (source, expected) => {
+    expect(await html(source)).toContain(expected);
+  });
+});
+
+describe("block ids", () => {
+  it("gives the block the id ^id, and [[Note#^id]] links to it", async () => {
+    put("vault.test/Other.md", "Para one\nends here ^p1\n\n- item ^li-2\n- plain\n");
+    const page = await html("See [[Other#^p1]] and [[Other#^li-2|the item]].");
+    expect(page).toContain('<a class="wikilink" href="/Other.md#^p1">Other &gt; ^p1</a>');
+    expect(page).toContain('<a class="wikilink" href="/Other.md#^li-2">the item</a>');
+
+    const other = await (await get("/Other.md")).text();
+    expect(other).toContain('<p id="^p1">Para one\nends here</p>');
+    expect(other).toContain('<li id="^li-2">item</li>');
+    expect(other).not.toContain("^p1<");
+  });
+
+  it("leaves a caret that is not a trailing marker as text", async () => {
+    expect(await html("x^2 and ^not-last here")).toContain("<p>x^2 and ^not-last here</p>");
+  });
+});
+
+describe("callouts", () => {
+  it("renders the type, title, and content", async () => {
+    const page = await html("> [!WARNING] Be **careful**\n> Body ==hot==.\n");
+    expect(page).toContain(
+      '<div class="callout" data-callout="warning"><div class="callout-title">Be <strong>careful</strong></div>' +
+        '<div class="callout-content">\n<p>Body <mark>hot</mark>.</p>\n</div></div>',
+    );
+  });
+
+  it("titles a callout with its type when it has no title", async () => {
+    expect(await html("> [!tip]\n> Text")).toContain('<div class="callout-title">Tip</div>');
+  });
+
+  it("folds with - (closed) and + (open)", async () => {
+    expect(await html("> [!faq]- Why?\n> Because.")).toContain(
+      '<details class="callout" data-callout="faq"><summary class="callout-title">Why?</summary>',
+    );
+    expect(await html("> [!faq]+ Why?\n> Because.")).toContain(
+      '<details class="callout" data-callout="faq" open><summary class="callout-title">Why?</summary>',
+    );
+  });
+
+  it("nests, and leaves a plain quote a blockquote", async () => {
+    const page = await html("> [!note] Outer\n> > [!quote] Inner\n> > Said.\n\n> Just a quote.");
+    expect(page).toContain('data-callout="note"');
+    expect(page).toContain('<div class="callout" data-callout="quote"><div class="callout-title">Inner</div>');
+    expect(page).toContain("<blockquote>\n<p>Just a quote.</p>\n</blockquote>");
+  });
+
+  it("escapes the type", async () => {
+    expect(await html('> [!a"b] T\n> x')).toContain('data-callout="a&quot;b"');
+  });
+});

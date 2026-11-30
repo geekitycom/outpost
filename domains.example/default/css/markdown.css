@@ -32,7 +32,40 @@ th, td { padding: 0.4em 0.8em; border: 1px solid #d1d9e0; }
 th { background: #f6f8fa; }
 img { max-width: 100%; }
 hr { height: 1px; border: 0; background: #d1d9e0; margin: 1.5em 0; }
+/* Obsidian ==highlights== and > [!type] callouts. A callout's color comes
+   from --callout, set per type below; unknown types keep the default. */
+mark { background: #fff8c5; color: inherit; padding: 0 0.1em; border-radius: 2px; }
+.callout {
+  --callout: #0969da;
+  margin: 0 0 1em;
+  padding: 0.6em 1em;
+  border-left: 0.25em solid var(--callout);
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--callout) 8%, transparent);
+}
+.callout-title { font-weight: 600; color: var(--callout); }
+summary.callout-title { cursor: pointer; }
+.callout-content > :first-child { margin-top: 0.5em; }
+.callout-content > :last-child { margin-bottom: 0; }
+.callout[data-callout="info"], .callout[data-callout="todo"] { --callout: #0969da; }
+.callout[data-callout="tip"], .callout[data-callout="hint"], .callout[data-callout="important"],
+.callout[data-callout="success"], .callout[data-callout="check"], .callout[data-callout="done"] { --callout: #1a7f37; }
+.callout[data-callout="warning"], .callout[data-callout="caution"], .callout[data-callout="attention"],
+.callout[data-callout="question"], .callout[data-callout="help"], .callout[data-callout="faq"] { --callout: #9a6700; }
+.callout[data-callout="danger"], .callout[data-callout="error"], .callout[data-callout="bug"],
+.callout[data-callout="failure"], .callout[data-callout="fail"], .callout[data-callout="missing"] { --callout: #d1242f; }
+.callout[data-callout="quote"], .callout[data-callout="cite"], .callout[data-callout="example"] { --callout: #59636e; }
 @media (prefers-color-scheme: dark) {
+  mark { background: #4d3d00; }
+  .callout { --callout: #4493f8; }
+  .callout[data-callout="info"], .callout[data-callout="todo"] { --callout: #4493f8; }
+  .callout[data-callout="tip"], .callout[data-callout="hint"], .callout[data-callout="important"],
+  .callout[data-callout="success"], .callout[data-callout="check"], .callout[data-callout="done"] { --callout: #3fb950; }
+  .callout[data-callout="warning"], .callout[data-callout="caution"], .callout[data-callout="attention"],
+  .callout[data-callout="question"], .callout[data-callout="help"], .callout[data-callout="faq"] { --callout: #d29922; }
+  .callout[data-callout="danger"], .callout[data-callout="error"], .callout[data-callout="bug"],
+  .callout[data-callout="failure"], .callout[data-callout="fail"], .callout[data-callout="missing"] { --callout: #f85149; }
+  .callout[data-callout="quote"], .callout[data-callout="cite"], .callout[data-callout="example"] { --callout: #9198a1; }
   h1, h2 { border-bottom-color: #3d444d; }
   blockquote { color: #9198a1; border-left-color: #3d444d; }
   pre { background: #151b23; }

@@ -4,13 +4,14 @@ import type { TokenizerExtension } from "marked";
 /**
  * An Obsidian wikilink as written: `[[target#heading|alias]]`, or an embed
  * `![[target|alias]]`. `target` is empty for a same-page link (`[[#Heading]]`).
- * A block reference (`#^id`) is dropped: the link goes to the page.
  */
 export interface Wikilink {
   embed: boolean;
   target: string;
   /** Heading path (`[[Note#A#B]]` → `["A", "B"]`); the last one is the anchor. */
   headings: string[];
+  /** A block reference's id (`[[Note#^id]]` → `"id"`); it wins over headings. */
+  block: string | undefined;
   alias: string | undefined;
 }
 
@@ -28,10 +29,9 @@ export function parseWikilink(
   const m = WIKILINK.exec(src);
   if (!m) return undefined;
   const target = (m[2] ?? "").trim();
-  const headings = (m[3] ?? "")
-    .split("#")
-    .map((h) => h.trim())
-    .filter((h) => h !== "" && !h.startsWith("^"));
+  const parts = (m[3] ?? "").split("#").map((h) => h.trim());
+  const headings = parts.filter((h) => h !== "" && !h.startsWith("^"));
+  const block = parts.filter((h) => h.length > 1 && h.startsWith("^")).at(-1)?.slice(1);
   if (target === "" && headings.length === 0 && !m[3]) return undefined;
   const alias = m[4]?.replace(/^\\?\|/, "").trim();
   return {
@@ -40,6 +40,7 @@ export function parseWikilink(
       embed: m[1] === "!",
       target,
       headings,
+      block,
       alias: alias === "" ? undefined : alias,
     },
   };
@@ -94,9 +95,15 @@ export function viewWikilink(
   resolve: (target: string) => string | undefined,
 ): WikilinkView {
   const heading = link.headings.at(-1);
-  const fragment = heading === undefined ? "" : slugify(heading);
-  const hash = fragment === "" ? "" : `#${encodeURIComponent(fragment)}`;
-  const shown = [link.target.replace(/\.md$/i, ""), ...link.headings]
+  const fragment =
+    link.block !== undefined
+      ? `^${encodeURIComponent(link.block)}`
+      : heading === undefined
+        ? ""
+        : encodeURIComponent(slugify(heading));
+  const hash = fragment === "" ? "" : `#${fragment}`;
+  const block = link.block === undefined ? [] : [`^${link.block}`];
+  const shown = [link.target.replace(/\.md$/i, ""), ...link.headings, ...block]
     .filter((part) => part !== "")
     .join(" > ");
   const text = link.alias ?? shown;

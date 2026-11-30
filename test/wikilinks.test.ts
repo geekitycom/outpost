@@ -58,14 +58,14 @@ describe("resolveWikilink", () => {
 
 describe("parseWikilink", () => {
   it.each([
-    ["[[Note]]", { embed: false, target: "Note", headings: [], alias: undefined }],
-    ["[[Note|Alias]]", { embed: false, target: "Note", headings: [], alias: "Alias" }],
-    ["[[Note\\|Alias]]", { embed: false, target: "Note", headings: [], alias: "Alias" }],
-    ["[[Note#Head]]", { embed: false, target: "Note", headings: ["Head"], alias: undefined }],
-    ["[[Note#A#B|x]]", { embed: false, target: "Note", headings: ["A", "B"], alias: "x" }],
-    ["[[#Head]]", { embed: false, target: "", headings: ["Head"], alias: undefined }],
-    ["[[Note#^abc123]]", { embed: false, target: "Note", headings: [], alias: undefined }],
-    ["![[pic.png|alt|300]]", { embed: true, target: "pic.png", headings: [], alias: "alt|300" }],
+    ["[[Note]]", { embed: false, target: "Note", headings: [], block: undefined, alias: undefined }],
+    ["[[Note|Alias]]", { embed: false, target: "Note", headings: [], block: undefined, alias: "Alias" }],
+    ["[[Note\\|Alias]]", { embed: false, target: "Note", headings: [], block: undefined, alias: "Alias" }],
+    ["[[Note#Head]]", { embed: false, target: "Note", headings: ["Head"], block: undefined, alias: undefined }],
+    ["[[Note#A#B|x]]", { embed: false, target: "Note", headings: ["A", "B"], block: undefined, alias: "x" }],
+    ["[[#Head]]", { embed: false, target: "", headings: ["Head"], block: undefined, alias: undefined }],
+    ["[[Note#^abc123]]", { embed: false, target: "Note", headings: [], block: "abc123", alias: undefined }],
+    ["![[pic.png|alt|300]]", { embed: true, target: "pic.png", headings: [], block: undefined, alias: "alt|300" }],
   ])("%s", (src, link) => {
     expect(parseWikilink(src)?.link).toEqual(link);
   });

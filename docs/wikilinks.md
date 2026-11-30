@@ -15,7 +15,7 @@ and fenced code blocks stay literal.
 | `[[Note\|text]]`              | A link showing `text`.                                  |
 | `[[Note#Heading]]`            | A link to that heading, showing `Note > Heading`.       |
 | `[[#Heading]]`                | A link to a heading on the same page.                   |
-| `[[Note#^block]]`             | A link to the note. Block anchors are not supported.    |
+| `[[Note#^block]]`             | A link to that [block](obsidian-syntax.md#block-ids), showing `Note > ^block`. |
 | `[[folder/Note]]`             | A link to a note in that folder.                        |
 | `[[/Note]]`                   | A link to `Note` at the vault root only.                |
 | `[[./Note]]`, `[[../Note]]`   | A link relative to the current page's folder.           |
@@ -126,5 +126,4 @@ code blocks, and line endings, except that
 ## Not supported
 
 - Transclusion: `![[Note]]` renders as a link, not the note's content.
-- Block anchors: `[[Note#^id]]` opens the note at the top.
 - Wikilinks in OPML outlines.

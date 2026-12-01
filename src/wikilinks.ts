@@ -70,9 +70,14 @@ const IMAGE_EXTENSIONS = new Set([
   ".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg", ".avif", ".bmp",
 ]);
 
+/** True for a path or link target that names an image file. */
+export function isImagePath(path: string): boolean {
+  return IMAGE_EXTENSIONS.has(extname(path).toLowerCase());
+}
+
 /** True for `![[x.png]]` and other embeds of an image file. */
 export function isImageEmbed(link: Wikilink): boolean {
-  return link.embed && IMAGE_EXTENSIONS.has(extname(link.target).toLowerCase());
+  return link.embed && isImagePath(link.target);
 }
 
 /**

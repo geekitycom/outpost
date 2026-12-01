@@ -2,9 +2,9 @@
 
 An [Obsidian base](https://obsidian.md/help/bases) is a `.base` file: YAML that
 filters the notes of a vault and shows them as views, such as a table. Outpost
-renders a `.base` file as a page with one table per view, built from the notes
-in the same domain folder. The page is HTML for browsers and Markdown tables for
-Markdown readers.
+renders a `.base` file as a page with one section per view, built from the notes
+in the same domain folder. A view is a table, a list, or a grid of cards. The
+page is HTML for browsers and Markdown for Markdown readers.
 
 Outpost follows the
 [Bases syntax](https://obsidian.md/help/bases/syntax),
@@ -82,7 +82,7 @@ embed in `home/Plan.md` lists the notes under `home/`.
   error in place of the views. The rest of the note renders.
 - In [raw Markdown](obsidian-syntax.md#embeds-in-raw-markdown) with
   `convertObsidianMarkdown` on, the embed becomes the views as Markdown
-  tables, without the base's `#` title.
+  tables, lists, and cards, without the base's `#` title.
 - The rules of [note embeds](obsidian-syntax.md#embeds) also apply: an embed
   inside other text is a link, and a page's embeds share a 1 MB limit.
 
@@ -106,18 +106,75 @@ Each view is a section headed by its name.
 
 | Key | Support |
 |-----|---------|
-| `type` | `table` renders as a table. Every other type, such as `cards`, `list`, `map`, or `kanban`, also renders as a table, with a short line that says so. |
+| `type` | `table`, `list`, and `cards` render as described in [View types](#view-types). Every other type, such as `map` or `kanban`, renders as a table, with a short line that says so. |
 | `name` | The section heading. |
 | `filters` | Combined with the base's top-level `filters`: a row must pass both. |
 | `order` | The columns, in order. Without it, the only column is the file name. |
-| `sort` | A list of `property` and `direction` (`ASC` or `DESC`). Some vaults write `column` for `property`; Outpost reads both. Empty values sort last. Ties sort by path. |
+| `sort` | A list of `property` and `direction` (`ASC` or `DESC`). Some vaults write `column` for `property`; Outpost reads both. Empty values sort last. Without `sort`, rows are in file name order, A to Z. Ties also sort by file name, A to Z, then by path. See [Row order](#row-order). |
 | `limit` | The most rows to show, after sorting. |
 | `groupBy` | A `property` and `direction`. Rows are shown in one section per value, headed by the value. |
 
-Outpost ignores `summaries`, `groupOrder`, `columnSize`, and card and map
-settings. A column header is the property's `displayName` from `properties`
-(or the older `display` key). Without one, it is the property name without
-`note.`, `file.`, or `formula.`, and `file.name` is `Name`.
+Outpost ignores `summaries`, `groupOrder`, `columnSize`, and map settings. A
+column header is the property's `displayName` from `properties` (or the older
+`display` key). Without one, it is the property name without `note.`, `file.`,
+or `formula.`, and `file.name` is `Name`.
+
+### Row order
+
+A view without `sort` lists its rows by file name, A to Z, as Obsidian does.
+With `sort`, rows that tie on every sort key are also in file name order. In a
+grouped view, the same order applies inside each group. Two notes with the same
+name in different folders sort by path.
+
+A to Z ignores case and the folder, and compares the numbers in a name by value.
+So `Note 1`, `Note 2`, and `Note 10` come in that order, not `Note 1`,
+`Note 10`, `Note 2`.
+
+### View types
+
+Every view type honors `filters`, `order`, `sort`, `limit`, and `groupBy`. A
+grouped list or grid shows one list or grid per group, under the group's
+heading. The Obsidian help names the options in its
+[List view](https://obsidian.md/help/bases/views/list) and
+[Cards view](https://obsidian.md/help/bases/views/cards) pages. The help does
+not give their YAML keys, so the keys below come from `.base` files that
+Obsidian writes.
+
+**Table.** One column per `order` property, one row per note.
+
+**List.** One item per note. The first `order` property is the item's main
+text, usually `file.name` as a link. The other properties follow it. Outpost
+skips a property that has no value.
+
+| Key | Values | Default |
+|-----|--------|---------|
+| `markers` | `bullets`, `numbers`, or `none` | `bullets` |
+| `indentProperties` | `true` shows the other properties as items nested under the main text. `false` shows them on the same line. | `false` |
+| `separator` | The text between properties on one line. | `, ` |
+
+**Cards.** A grid of cards, one per note. Each card shows a cover image, then
+the first `order` property as its title, then each other property with a value
+as a label and its value.
+
+| Key | Values | Default |
+|-----|--------|---------|
+| `image` | The property that holds the cover, such as `note.cover` or `cover`. | No cover |
+| `imageFit` | `cover` crops the image to fill the cover. `contain` shows the whole image. | `cover` |
+| `imageAspectRatio` | The cover's height divided by its width, such as `1.5`. | `1` |
+| `cardSize` | The smallest card width, in pixels. Cards grow to fill the row. | `200` |
+
+The `image` property can hold:
+
+- A link or embed to an image file in the vault, such as `"[[cover.png]]"` or
+  `"![[cover.png]]"`.
+- A vault path to an image file, such as `attachments/cover.png`.
+- An `http` or `https` URL.
+- A hex color, such as `"#3a6ea5"`, which fills the cover with that color.
+
+An image file is a `.png`, `.jpg`, `.jpeg`, `.gif`, `.webp`, `.svg`, `.avif`, or
+`.bmp` file. A card gets a blank cover when the value is empty, names a note or
+a private note, or names a file that does not exist. Without `image`, cards
+have no cover.
 
 Cells show values like this:
 
@@ -216,8 +273,34 @@ the base as Markdown, as `text/markdown`. This is for readers that strip HTML.
 | [Dune](https://example.com/books/Dune.md) | 9 |
 ```
 
-The title is a `#` heading, each view is a `##` heading with a table, and each
-group is a `###` heading. Links are absolute URLs on the site's origin, as in
+The title is a `#` heading, each view is a `##` heading, and each group is a
+`###` heading. Each view type is written like this:
+
+- A table is a GFM table.
+- A list is a Markdown list with one `-` item per note. It is numbered only
+  when `markers` is `numbers`. Markdown has no unmarked list, so
+  `markers: none` also gets `-` bullets. With `indentProperties`, the other
+  properties are nested `-` items. Otherwise they follow on the same line,
+  between separators.
+- Each card is a `###` heading that holds the title, or `####` in a group. The
+  cover image follows as a Markdown image, then one `- Label: value` line per
+  property. A hex color cover has no Markdown form, so it is left out.
+
+```markdown
+## Reading
+
+- [Dune](https://example.com/books/Dune.md), 9, scifi
+
+## Shelf
+
+### [Dune](https://example.com/books/Dune.md)
+
+![](https://example.com/books/dune.png)
+
+- rating: 9
+```
+
+Links are absolute URLs on the site's origin, as in
 [raw Markdown with converted wikilinks](wikilinks.md#raw-markdown-output).
 Outpost never serves a base's YAML over the public site. Use
 [WebDAV](webdav.md) to read or edit it.

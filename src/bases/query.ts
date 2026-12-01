@@ -5,7 +5,7 @@
  * rows. A filter that cannot be evaluated drops the row (fail closed) and
  * leaves a one-line warning.
  */
-import type { Base, Filter, SortKey } from "./base.js";
+import type { Base, Filter, Layout, SortKey } from "./base.js";
 import {
   compare,
   display,
@@ -31,6 +31,8 @@ export interface Row {
   note: Note;
   /** One value per column; a `file.name` cell is the row's file. */
   cells: Value[];
+  /** A cards view's image property value; `null` when it has none. */
+  image: Value;
 }
 
 export interface Group {
@@ -41,8 +43,10 @@ export interface Group {
 
 export interface ViewResult {
   name: string;
-  /** The view type as written; anything but `table` is shown as a table. */
+  /** The view type as written. */
   type: string;
+  /** How to draw the view; without one, as a table. */
+  layout: Layout | undefined;
   columns: Column[];
   groups: Group[];
 }
@@ -165,15 +169,22 @@ export function runBase(base: Base, input: QueryInput): BaseResult {
         const c = compareForSort(va[i]!, vb[i]!, key.descending);
         if (c !== 0) return c;
       }
-      return TEXT_ORDER.compare(a.path, b.path);
+      // As Obsidian orders rows with no sort, and breaks ties: by file name, A to Z.
+      return TEXT_ORDER.compare(a.name, b.name) || TEXT_ORDER.compare(a.path, b.path);
     });
     const limited = view.limit === undefined ? ordered : ordered.slice(0, view.limit);
 
     const order = view.order.length > 0 ? view.order : ["file.name"];
     const columns = order.map((id) => ({ id, label: label(id, base.displayNames) }));
-    const rows = limited.map((note) => ({ note, cells: order.map((id) => cell(id, note)) }));
+    const image = view.layout?.kind === "cards" ? view.layout.image : undefined;
+    const rows = limited.map((note) => ({
+      note,
+      cells: order.map((id) => cell(id, note)),
+      image: image === undefined ? null : cell(image, note),
+    }));
+    const result = { name: view.name, type: view.type, layout: view.layout, columns };
 
-    if (!view.groupBy) return { name: view.name, type: view.type, columns, groups: [{ label: undefined, rows }] };
+    if (!view.groupBy) return { ...result, groups: [{ label: undefined, rows }] };
     const groups: Group[] = [];
     for (const row of rows) {
       const value = sortValues.get(row.note)![0]!;
@@ -182,7 +193,7 @@ export function runBase(base: Base, input: QueryInput): BaseResult {
       if (last && last.label === text) last.rows.push(row);
       else groups.push({ label: text, rows: [row] });
     }
-    return { name: view.name, type: view.type, columns, groups };
+    return { ...result, groups };
   });
 
   return { views, warnings: [...warnings] };

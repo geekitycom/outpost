@@ -1,6 +1,6 @@
 /**
  * Serve a `.base` file: run it over the vault it was found in, then render
- * the views as an HTML page or, on request, as raw Markdown tables.
+ * the views as an HTML page or, on request, as raw Markdown.
  *
  * A note embeds a base (`![[x.base]]`) through the same engine:
  * `render/embeds.ts` runs {@link queryBase} with `this` set to the embedding
@@ -12,12 +12,12 @@ import { basename, extname, relative, sep } from "node:path";
 import type { EffectiveConfig } from "../domainConfig.js";
 import type { ServeRequest } from "../serve.js";
 import { vaultIndex, type VaultIndex } from "../vault.js";
-import { resolveWikilink } from "../wikilinks.js";
+import { isImagePath, parseWikilink, resolveWikilink } from "../wikilinks.js";
 import { BASE_FALLBACK, escapeHtml, loadTemplateSource, renderTemplate } from "../render/templates.js";
-import { BaseSyntaxError, parseBase } from "./base.js";
+import { BaseSyntaxError, parseBase, type CardsLayout, type ListLayout } from "./base.js";
 import { display, FileRef, isoDate, Link, ThisRef, type Value } from "./evaluate.js";
 import { readNote, vaultNotes, type Note } from "./notes.js";
-import { runBase, type BaseResult, type ViewResult } from "./query.js";
+import { runBase, type BaseResult, type Column, type Row, type ViewResult } from "./query.js";
 
 /** What a rendered base links into: the vault's notes and files. */
 export interface Vault {
@@ -185,9 +185,48 @@ function pieces(value: Value, row: Note, vault: Vault): Piece[] {
   return [{ text: display(value), href: undefined }];
 }
 
+/** A card's cover: an image at a site path or `http(s)` URL, or a hex color. */
+type Cover = { kind: "image"; src: string; onSite: boolean } | { kind: "color"; color: string };
+
+const HEX_COLOR = /^#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i;
+
+/**
+ * The cover a card's image property names, as the Obsidian help allows: a
+ * vault image (by link, embed, or path), an external URL, or a hex color. A
+ * value that names anything else, such as a note, has no cover.
+ */
+function coverOf(value: Value, row: Note, vault: Vault): Cover | undefined {
+  if (Array.isArray(value)) return value.length > 0 ? coverOf(value[0]!, row, vault) : undefined;
+  if (value instanceof FileRef || value instanceof ThisRef) return imageFile(value.note.path);
+  if (value instanceof Link) return imageFile(vault.resolve(value.target, row)?.path);
+  if (typeof value !== "string") return undefined;
+  const text = value.trim();
+  if (HEX_COLOR.test(text)) return { kind: "color", color: text };
+  if (/^https?:\/\//i.test(text)) {
+    try {
+      return { kind: "image", src: new URL(text).href, onSite: false };
+    } catch {
+      return undefined;
+    }
+  }
+  const target = parseWikilink(text)?.link.target ?? text;
+  return target === "" ? undefined : imageFile(vault.resolve(target, row)?.path);
+}
+
+function imageFile(path: string | undefined): Cover | undefined {
+  return path !== undefined && isImagePath(path) ? { kind: "image", src: hrefOf(path), onSite: true } : undefined;
+}
+
 /** The note shown under a view whose type this server draws as a table. */
 function typeNote(view: ViewResult): string | undefined {
-  return view.type === "table" ? undefined : `Shown as a table; in Obsidian this is a ${view.type} view.`;
+  return view.type === "table" || view.layout !== undefined
+    ? undefined
+    : `Shown as a table; in Obsidian this is a ${view.type} view.`;
+}
+
+/** A group heading's text: its value, or `None` for the empty group. */
+function groupText(label: string): string {
+  return label === "" ? "None" : label;
 }
 
 /** The views as an HTML fragment: warnings, then a section per view. */
@@ -201,38 +240,101 @@ export function baseHtml(result: BaseResult, vault: Vault): string {
     const note = typeNote(view);
     if (note) html += `<p class="base-view-type">${escapeHtml(note)}</p>\n`;
     for (const group of view.groups) {
-      if (group.label !== undefined) {
-        html += `<h3>${escapeHtml(group.label === "" ? "None" : group.label)}</h3>\n`;
+      if (group.label !== undefined) html += `<h3>${escapeHtml(groupText(group.label))}</h3>\n`;
+      const cells = group.rows.map((row) => row.cells.map((value) => cellHtml(value, row.note, vault)));
+      switch (view.layout?.kind) {
+        case "list":
+          html += listHtml(view.layout, cells);
+          break;
+        case "cards":
+          html += cardsHtml(view.layout, view.columns, group.rows, cells, vault);
+          break;
+        case undefined:
+          html += tableHtml(view.columns, cells);
       }
-      html += "<table>\n<thead><tr>";
-      for (const column of view.columns) html += `<th>${escapeHtml(column.label)}</th>`;
-      html += "</tr></thead>\n<tbody>\n";
-      for (const row of group.rows) {
-        html += "<tr>";
-        for (const value of row.cells) {
-          const cell = pieces(value, row.note, vault)
-            .map((p) =>
-              p.href === undefined
-                ? escapeHtml(p.text)
-                : `<a href="${escapeHtml(p.href)}">${escapeHtml(p.text)}</a>`,
-            )
-            .join(", ");
-          html += `<td>${cell}</td>`;
-        }
-        html += "</tr>\n";
-      }
-      if (group.rows.length === 0) {
-        html += `<tr class="empty"><td colspan="${view.columns.length}">No notes match.</td></tr>\n`;
-      }
-      html += "</tbody>\n</table>\n";
     }
     html += "</section>\n";
   }
   return html;
 }
 
+function cellHtml(value: Value, row: Note, vault: Vault): string {
+  return pieces(value, row, vault)
+    .map((p) =>
+      p.href === undefined ? escapeHtml(p.text) : `<a href="${escapeHtml(p.href)}">${escapeHtml(p.text)}</a>`,
+    )
+    .join(", ");
+}
+
+const NO_ROWS = "No notes match.";
+
+/** `cells`: per row, each column's value as HTML. */
+function tableHtml(columns: Column[], cells: string[][]): string {
+  let html = "<table>\n<thead><tr>";
+  for (const column of columns) html += `<th>${escapeHtml(column.label)}</th>`;
+  html += "</tr></thead>\n<tbody>\n";
+  for (const row of cells) html += `<tr>${row.map((cell) => `<td>${cell}</td>`).join("")}</tr>\n`;
+  if (cells.length === 0) html += `<tr class="empty"><td colspan="${columns.length}">${NO_ROWS}</td></tr>\n`;
+  return `${html}</tbody>\n</table>\n`;
+}
+
 /**
- * The base as Markdown: `# title`, then per view `## name` and a GFM table.
+ * One item per row: the first column, then the others that have a value,
+ * inline between separators or nested beneath it.
+ */
+function listHtml(layout: ListLayout, cells: string[][]): string {
+  if (cells.length === 0) return `<p class="base-empty">${NO_ROWS}</p>\n`;
+  const tag = layout.markers === "numbers" ? "ol" : "ul";
+  const plain = layout.markers === "none" ? " base-list-plain" : "";
+  let html = `<${tag} class="base-list${plain}">\n`;
+  for (const [first = "", ...rest] of cells) {
+    const props = rest.filter((cell) => cell !== "");
+    if (layout.indentProperties) {
+      const nested = props.map((cell) => `<li>${cell}</li>`).join("");
+      html += `<li>${first}${nested === "" ? "" : `<ul>${nested}</ul>`}</li>\n`;
+    } else {
+      const separator = `<span class="base-list-separator">${escapeHtml(layout.separator)}</span>`;
+      html += `<li>${[first, ...props].filter((cell) => cell !== "").join(separator)}</li>\n`;
+    }
+  }
+  return `${html}</${tag}>\n`;
+}
+
+/**
+ * A grid of cards: cover, the first column as the title, then labeled values.
+ * With an image property, a card whose value names no image gets a blank cover.
+ */
+function cardsHtml(layout: CardsLayout, columns: Column[], rows: Row[], cells: string[][], vault: Vault): string {
+  if (rows.length === 0) return `<p class="base-empty">${NO_ROWS}</p>\n`;
+  const style =
+    `--base-card-size: ${layout.cardSize}px; --base-card-aspect: 1 / ${layout.imageAspectRatio}; ` +
+    `--base-card-fit: ${layout.imageFit}`;
+  let html = `<div class="base-cards" style="${style}">\n`;
+  for (const [i, row] of rows.entries()) {
+    const [title = "", ...rest] = cells[i]!;
+    html += `<article class="base-card">`;
+    const cover = coverOf(row.image, row.note, vault);
+    if (cover?.kind === "image") {
+      html += `<div class="base-card-cover"><img src="${escapeHtml(cover.src)}" alt="" loading="lazy"></div>`;
+    } else if (cover?.kind === "color") {
+      html += `<div class="base-card-cover" style="background-color: ${cover.color}"></div>`;
+    } else if (layout.image !== undefined) {
+      // A blank cover keeps the card the height of its neighbors, as Obsidian draws it.
+      html += `<div class="base-card-cover"></div>`;
+    }
+    html += `<div class="base-card-body"><div class="base-card-title">${title}</div>`;
+    const props = rest
+      .map((cell, j) => [columns[j + 1]!.label, cell] as const)
+      .filter(([, cell]) => cell !== "")
+      .map(([label, cell]) => `<div><dt>${escapeHtml(label)}</dt><dd>${cell}</dd></div>`);
+    if (props.length > 0) html += `<dl>${props.join("")}</dl>`;
+    html += "</div></article>\n";
+  }
+  return `${html}</div>\n`;
+}
+
+/**
+ * The base as Markdown: `# title`, then per view `## name` and its table, list, or cards.
  * Links are absolute, built on `origin`, for readers that strip HTML.
  */
 export function baseMarkdown(title: string, result: BaseResult, vault: Vault, origin: string): string {
@@ -248,25 +350,62 @@ export function baseViewsMarkdown(result: BaseResult, vault: Vault, origin: stri
     const note = typeNote(view);
     if (note) lines.push(`*${inline(note)}*`, "");
     for (const group of view.groups) {
-      if (group.label !== undefined) lines.push(`### ${inline(group.label === "" ? "None" : group.label)}`, "");
+      if (group.label !== undefined) lines.push(`### ${inline(groupText(group.label))}`, "");
       if (group.rows.length === 0) {
-        lines.push("No notes match.", "");
+        lines.push(NO_ROWS, "");
         continue;
       }
-      lines.push(`| ${view.columns.map((c) => inline(c.label)).join(" | ")} |`);
-      lines.push(`| ${view.columns.map(() => "---").join(" | ")} |`);
-      for (const row of group.rows) {
-        const cells = row.cells.map((value) =>
-          pieces(value, row.note, vault)
-            .map((p) => (p.href === undefined ? inline(p.text) : `[${inline(p.text)}](${absolute(p.href, origin)})`))
-            .join(", "),
-        );
-        lines.push(`| ${cells.join(" | ")} |`);
+      const cells = group.rows.map((row) => row.cells.map((value) => cellMarkdown(value, row.note, vault, origin)));
+      switch (view.layout?.kind) {
+        case "list":
+          lines.push(...listMarkdown(view.layout, cells));
+          break;
+        case "cards": {
+          const heading = group.label === undefined ? "###" : "####";
+          for (const [i, row] of group.rows.entries()) {
+            const [title = "", ...rest] = cells[i]!;
+            lines.push(`${heading} ${title}`, "");
+            const cover = coverOf(row.image, row.note, vault);
+            if (cover?.kind === "image") lines.push(`![](${cover.onSite ? absolute(cover.src, origin) : parens(cover.src)})`, "");
+            const props = rest.flatMap((cell, j) => (cell === "" ? [] : [`- ${inline(view.columns[j + 1]!.label)}: ${cell}`]));
+            if (props.length > 0) lines.push(...props, "");
+          }
+          break;
+        }
+        case undefined:
+          lines.push(`| ${view.columns.map((c) => inline(c.label)).join(" | ")} |`);
+          lines.push(`| ${view.columns.map(() => "---").join(" | ")} |`);
+          for (const row of cells) lines.push(`| ${row.join(" | ")} |`);
+          lines.push("");
       }
-      lines.push("");
     }
   }
   return lines.join("\n");
+}
+
+function cellMarkdown(value: Value, row: Note, vault: Vault, origin: string): string {
+  return pieces(value, row, vault)
+    .map((p) => (p.href === undefined ? inline(p.text) : `[${inline(p.text)}](${absolute(p.href, origin)})`))
+    .join(", ");
+}
+
+/**
+ * The list as Markdown lines, as {@link listHtml} draws it. A Markdown list
+ * always has markers, so an unmarked list is bulleted.
+ */
+function listMarkdown(layout: ListLayout, cells: string[][]): string[] {
+  const lines: string[] = [];
+  for (const [i, [first = "", ...rest]] of cells.entries()) {
+    const marker = layout.markers === "numbers" ? `${i + 1}. ` : "- ";
+    const props = rest.filter((cell) => cell !== "");
+    if (layout.indentProperties) {
+      lines.push(`${marker}${first}`, ...props.map((cell) => `${" ".repeat(marker.length)}- ${cell}`));
+    } else {
+      lines.push(`${marker}${[first, ...props].filter((cell) => cell !== "").join(inline(layout.separator))}`);
+    }
+  }
+  lines.push("");
+  return lines;
 }
 
 /** Text for one line of Markdown: newlines become spaces, syntax is escaped. */
@@ -276,5 +415,9 @@ function inline(text: string): string {
 
 /** A site path on `origin`, with parentheses encoded so they cannot end the link. */
 function absolute(path: string, origin: string): string {
-  return (origin + path).replace(/\(/g, "%28").replace(/\)/g, "%29");
+  return parens(origin + path);
+}
+
+function parens(url: string): string {
+  return url.replace(/\(/g, "%28").replace(/\)/g, "%29");
 }

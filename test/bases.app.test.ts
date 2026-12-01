@@ -173,7 +173,7 @@ views:
       - property: file.name
         direction: DESC
     order: [file.name, genre]
-  - type: cards
+  - type: map
     name: Gallery
     filters: 'genre == "classic"'
 `;
@@ -203,7 +203,7 @@ views:
     put("books/index.base", BOOKS);
     const page = await html("/books/");
     const gallery = page.slice(page.indexOf("<h2>Gallery"));
-    expect(gallery).toContain("in Obsidian this is a cards view");
+    expect(gallery).toContain("in Obsidian this is a map view");
     expect(linkTexts(gallery)).toEqual(["Emma", "Ulysses"]);
   });
 

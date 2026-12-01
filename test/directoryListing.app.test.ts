@@ -95,7 +95,7 @@ describe("directory listing on", () => {
     // Directories sort before files.
     expect(body.indexOf('href="/Notes/"')).toBeLessThan(body.indexOf('href="/readme.md"'));
     // The styled template from domains.example won the cascade.
-    expect(body).toContain('href="/css/directory.css"');
+    expect(body).toContain('<body class="page-directory">');
   });
 
   it("lists a subdirectory with a parent link", async () => {
@@ -198,7 +198,7 @@ describe("directory listing on", () => {
     put("vault.test/a.md");
     const body = await (await get("/", "vault.test", { ...config, exampleDir: undefined })).text();
     expect(body).toContain('href="/a.md"');
-    expect(body).not.toContain("/css/directory.css");
+    expect(body).not.toContain("/css/site.css");
     expect(body).toContain("Index of <code>/</code>");
   });
 

@@ -78,11 +78,29 @@ curl 'https://example.com/notes/today.md?format=md'
 ## Stylesheets and icons
 
 All rendered pages share one Eta layout, `_templates/layout.eta`. The layout
-links `/css/base.css` and one stylesheet for the page type: `markdown.css`,
-`opml.css`, `bases.css`, `404.css`, `directory.css`, or `admin.css`. It also links the
+links one stylesheet, `/css/site.css`, on every page. It also links the
 standard icon set: `favicon.ico`, `favicon-16x16.png`, `favicon-32x32.png`,
 `apple-touch-icon.png`, and `site.webmanifest`, which names the
 `android-chrome-*.png` icons.
+
+`site.css` holds the whole public theme. To restyle a site, give the domain
+its own `css/site.css`. The file starts with color tokens, such as
+`--color-accent` and `--color-muted`, with a light and a dark value for each.
+Change a token to change that color on every page.
+
+Rules for one page type sit under that page's `<body>` class: `page-markdown`,
+`page-base`, `page-opml`, `page-directory`, or `page-404`. Each page template
+passes its class to the layout as `bodyClass`. If you write your own page
+template, pass the same `bodyClass`, or the page gets only the base styles.
+
+The admin page also links `/css/admin.css`. A page template can add one
+stylesheet of its own this way: when it passes `stylesheet: "<name>"`, the
+layout links `/css/<name>.css` after `site.css`.
+
+Earlier versions linked `base.css` and one file per page type: `markdown.css`,
+`opml.css`, `bases.css`, `404.css`, and `directory.css`. The shipped
+templates no longer link them. If a domain overrides one of these files, move
+its rules into the domain's own `site.css`.
 
 Outpost serves these files through the same cascade as every other file. A
 domain can replace any `css/*.css` file or icon with its own copy. The

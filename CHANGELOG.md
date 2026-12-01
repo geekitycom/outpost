@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.5.0](https://github.com/geekitycom/outpost/compare/outpost-v1.4.0...outpost-v1.5.0) (2026-12-01)
+
+
+### Features
+
+* **bases:** render list and cards views ([ef865d6](https://github.com/geekitycom/outpost/commit/ef865d693cf47f73c66c8b31387252e41bd92053))
+* **bases:** render list and cards views ([4718af5](https://github.com/geekitycom/outpost/commit/4718af5c3961c0ae03b31165fa49507779dd3550))
+
+
+### Bug Fixes
+
+* **bases:** bullet unmarked list views in raw Markdown ([0666d04](https://github.com/geekitycom/outpost/commit/0666d04c65e38a13fbaedce40704d5639c897bb4))
+* **bases:** order unsorted views and sort ties by file name ([079576e](https://github.com/geekitycom/outpost/commit/079576e0523f6ecaf4a85fcdeedcf940a806f81b))
+
 ## [1.4.0](https://github.com/geekitycom/outpost/compare/outpost-v1.3.0...outpost-v1.4.0) (2026-11-30)
 
 

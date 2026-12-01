@@ -1,4 +1,4 @@
-<% layout("layout", { title: "404 Not Found", stylesheet: "404", bodyClass: "page-404" }) %>
+<% layout("layout", { title: "404 Not Found", bodyClass: "page-404" }) %>
 <h1>404</h1>
 <p>Not Found</p>
 <% if (it.path) { %>

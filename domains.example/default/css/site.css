@@ -1,0 +1,252 @@
+/* The public theme for every Outpost page. Override this one file to restyle
+   a whole site. Rules for one page type sit under that page's <body> class
+   (page-markdown, page-base, page-opml, page-directory, page-404), which each
+   shipped template passes to layout.eta. The admin page adds admin.css. */
+
+/* Tokens. Change a color here and every page that uses it follows, in both
+   color schemes. */
+:root {
+  color-scheme: light dark;
+  --color-fg: #1f2328;
+  --color-bg: #ffffff;
+  --color-accent: #0969da;
+  --color-muted: #59636e;
+  --color-border: #d1d9e0;
+  --color-subtle: #f6f8fa;
+  --color-inset: #eaeef2;
+  --color-code-bg: rgba(129, 139, 152, 0.12);
+  --color-mark: #fff8c5;
+  --color-success: #1a7f37;
+  --color-attention: #9a6700;
+  --color-danger: #d1242f;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --color-fg: #e6edf3;
+    --color-bg: #0d1117;
+    --color-accent: #4493f8;
+    --color-muted: #9198a1;
+    --color-border: #3d444d;
+    --color-subtle: #151b23;
+    --color-inset: #212830;
+    --color-code-bg: rgba(101, 108, 118, 0.2);
+    --color-mark: #4d3d00;
+    --color-success: #3fb950;
+    --color-attention: #d29922;
+    --color-danger: #f85149;
+  }
+}
+
+/* Base: every page, the admin page included. */
+* { box-sizing: border-box; }
+body {
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  color: var(--color-fg);
+  background: var(--color-bg);
+  line-height: 1.6;
+  margin: 0;
+  padding: 2rem 1rem;
+}
+a { color: var(--color-accent); text-decoration: none; }
+a:hover { text-decoration: underline; }
+code {
+  font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+  font-size: 0.9em;
+  background: var(--color-code-bg);
+  padding: 0.2em 0.4em;
+  border-radius: 6px;
+}
+
+/* Markdown content: the reading measure and the block elements `marked`
+   emits. */
+.page-markdown main { max-width: 46rem; margin: 0 auto; word-wrap: break-word; }
+.page-markdown :is(h1, h2, h3, h4, h5, h6) { line-height: 1.25; margin: 1.5em 0 0.5em; font-weight: 600; }
+.page-markdown h1 { font-size: 2em; padding-bottom: 0.3em; border-bottom: 1px solid var(--color-border); }
+.page-markdown h2 { font-size: 1.5em; padding-bottom: 0.3em; border-bottom: 1px solid var(--color-border); }
+.page-markdown :is(h1, h2, h3):first-child { margin-top: 0; }
+.page-markdown :is(p, ul, ol, blockquote, table, pre) { margin: 0 0 1em; }
+.page-markdown :is(ul, ol) { padding-left: 2em; }
+.page-markdown li + li { margin-top: 0.25em; }
+.page-markdown blockquote {
+  margin-left: 0;
+  padding: 0 1em;
+  color: var(--color-muted);
+  border-left: 0.25em solid var(--color-border);
+}
+.page-markdown pre {
+  background: var(--color-subtle);
+  padding: 1em;
+  border-radius: 6px;
+  overflow: auto;
+}
+.page-markdown pre code { background: none; padding: 0; font-size: 0.85em; }
+.page-markdown table { border-collapse: collapse; display: block; overflow: auto; }
+.page-markdown :is(th, td) { padding: 0.4em 0.8em; border: 1px solid var(--color-border); }
+.page-markdown th { background: var(--color-subtle); }
+.page-markdown img { max-width: 100%; }
+.page-markdown hr { height: 1px; border: 0; background: var(--color-border); margin: 1.5em 0; }
+.page-markdown mark { background: var(--color-mark); color: inherit; padding: 0 0.1em; border-radius: 2px; }
+
+/* Embeds: ![[Note]] and ![[x.base]] draw the embedded content under a small
+   link to its source, set off by a thin left border, as Obsidian does. */
+.page-markdown .embed { margin: 0 0 1em; padding: 0.25em 0 0.25em 1em; border-left: 2px solid var(--color-border); }
+.page-markdown .embed-title { font-size: 0.85em; margin-bottom: 0.5em; }
+.page-markdown .embed-title a { color: var(--color-muted); }
+.page-markdown .embed > :last-child { margin-bottom: 0; }
+
+/* Callouts: > [!type]. A callout's color comes from --callout, set per type;
+   `note`, `info`, `todo`, and unknown types keep the accent. */
+.page-markdown .callout {
+  --callout: var(--color-accent);
+  margin: 0 0 1em;
+  padding: 0.6em 1em;
+  border-left: 0.25em solid var(--callout);
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--callout) 8%, transparent);
+}
+.page-markdown .callout-title { font-weight: 600; color: var(--callout); }
+.page-markdown summary.callout-title { cursor: pointer; }
+.page-markdown .callout-content > :first-child { margin-top: 0.5em; }
+.page-markdown .callout-content > :last-child { margin-bottom: 0; }
+.page-markdown .callout:is([data-callout="tip"], [data-callout="hint"], [data-callout="important"],
+  [data-callout="success"], [data-callout="check"], [data-callout="done"]) { --callout: var(--color-success); }
+.page-markdown .callout:is([data-callout="warning"], [data-callout="caution"], [data-callout="attention"],
+  [data-callout="question"], [data-callout="help"], [data-callout="faq"]) { --callout: var(--color-attention); }
+.page-markdown .callout:is([data-callout="danger"], [data-callout="error"], [data-callout="bug"],
+  [data-callout="failure"], [data-callout="fail"], [data-callout="missing"]) { --callout: var(--color-danger); }
+.page-markdown .callout:is([data-callout="quote"], [data-callout="cite"], [data-callout="example"]) { --callout: var(--color-muted); }
+
+/* Bases page: a heading per view, and views drawn as tables. */
+.page-base main { max-width: 52rem; margin: 0 auto; }
+.page-base :is(h1, h2, h3) { line-height: 1.25; font-weight: 600; margin: 1.5em 0 0.5em; }
+.page-base h1 { font-size: 2em; margin-top: 0; padding-bottom: 0.3em; border-bottom: 1px solid var(--color-border); }
+.page-base h2 { font-size: 1.5em; }
+.page-base h3 { font-size: 1.15em; }
+.page-base table { width: 100%; border-collapse: collapse; margin: 0 0 1em; display: block; overflow-x: auto; }
+.page-base :is(th, td) { text-align: left; padding: 0.35em 0.5em; border-bottom: 1px solid var(--color-border); vertical-align: top; }
+.page-base th { font-weight: 600; color: var(--color-muted); font-size: 0.9em; }
+.page-base tr.empty td { color: var(--color-muted); font-style: italic; }
+.page-base :is(.base-warning, .base-view-type) { margin: 0 0 0.75em; }
+.page-base .base-list { margin: 0 0 1em; padding-left: 1.5em; }
+.page-base .base-list li { margin: 0.15em 0; }
+.page-base .base-list ul { margin: 0.1em 0 0.3em; padding-left: 1.25em; }
+
+/* Bases views on a base page or embedded in a note. List views show the
+   first property, then the others inline or nested. Cards views get
+   cardSize, imageAspectRatio, and imageFit as --base-card-* properties. */
+:is(.page-markdown, .page-base) :is(.base-warning, .base-view-type) { color: var(--color-muted); font-size: 0.9em; }
+:is(.page-markdown, .page-base) .base-error { color: #d1242f; }
+:is(.page-markdown, .page-base) .base-list ul { color: var(--color-muted); }
+:is(.page-markdown, .page-base) .base-list-plain { list-style: none; padding-left: 0; }
+:is(.page-markdown, .page-base) .base-list-plain ul { list-style: none; }
+:is(.page-markdown, .page-base) .base-list-separator { color: var(--color-muted); white-space: pre; }
+:is(.page-markdown, .page-base) .base-empty { color: var(--color-muted); font-style: italic; }
+:is(.page-markdown, .page-base) .base-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(var(--base-card-size, 200px), 100%), 1fr));
+  gap: 1rem;
+  margin: 0 0 1em;
+}
+:is(.page-markdown, .page-base) .base-card { border: 1px solid var(--color-border); border-radius: 8px; overflow: hidden; background: var(--color-subtle); }
+:is(.page-markdown, .page-base) .base-card-cover { aspect-ratio: var(--base-card-aspect, 1 / 1); background: var(--color-inset); }
+:is(.page-markdown, .page-base) .base-card-cover img { display: block; width: 100%; height: 100%; object-fit: var(--base-card-fit, cover); }
+:is(.page-markdown, .page-base) .base-card-body { padding: 0.6em 0.75em 0.75em; }
+:is(.page-markdown, .page-base) .base-card-title { font-weight: 600; overflow-wrap: anywhere; }
+:is(.page-markdown, .page-base) .base-card dl { margin: 0.4em 0 0; font-size: 0.875em; }
+:is(.page-markdown, .page-base) .base-card dl div { display: flex; gap: 0.5em; margin-top: 0.15em; }
+:is(.page-markdown, .page-base) .base-card dt { color: var(--color-muted); flex: none; }
+:is(.page-markdown, .page-base) .base-card dd { margin: 0; overflow-wrap: anywhere; }
+
+/* OPML outline: the collapsible nested list, the summary triangle, sub
+   markers, and the RSS tag. */
+.page-opml { line-height: 1.5; }
+.page-opml main { max-width: 52rem; margin: 0 auto; word-wrap: break-word; }
+.page-opml header { position: relative; margin: 0 0 1.5rem; padding-right: 3rem; }
+/* The orange XML button, pinned to the header's top-right corner. It links
+   to ?format=opml, which the layout also names in <link rel="alternate">. */
+.page-opml .opml-badge { position: absolute; top: 0; right: 0; line-height: 0; }
+.page-opml .opml-badge img { display: block; }
+.page-opml h1 { font-size: 1.75em; line-height: 1.25; margin: 0 0 0.25rem; font-weight: 600; }
+.page-opml .opml-meta { color: var(--color-muted); font-size: 0.9em; margin: 0; }
+.page-opml ul.outline, .page-opml :is(ul.outline ul, ul.outline ol) { list-style: none; margin: 0; padding: 0; }
+.page-opml :is(ul.outline ul, ul.outline ol) { padding-left: 1.25em; border-left: 1px solid var(--color-border); margin-left: 0.4em; }
+.page-opml ul.outline li { margin: 0.15em 0; }
+/* flBulletedSubs and flNumberedSubs: a marker beside each sub, in extra left
+   padding so it clears the summary triangle and the leaf indent. */
+.page-opml ul.outline ul.subs-bulleted { list-style: disc; padding-left: 2.4em; }
+.page-opml ul.outline ol.subs-numbered { list-style: decimal; padding-left: 2.4em; }
+.page-opml :is(ul.outline ul.subs-bulleted, ul.outline ol.subs-numbered) > li { margin: 0.15em 0; }
+.page-opml :is(ul.outline ul.subs-bulleted, ul.outline ol.subs-numbered) > li.leaf { padding-left: 0; }
+.page-opml :is(ul.outline ul.subs-bulleted, ul.outline ol.subs-numbered) > li::marker { color: var(--color-muted); }
+/* Markdown in an outline label renders inline: a heading becomes a bold
+   label beside the summary triangle, and a paragraph adds no gap to a row. */
+.page-opml ul.outline :is(h1, h2, h3, h4, h5, h6) {
+  display: inline;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  font-size: 1em;
+  font-weight: 700;
+  line-height: inherit;
+}
+.page-opml ul.outline li p { display: inline; margin: 0; }
+.page-opml details > summary {
+  cursor: pointer;
+  list-style: none;
+  padding: 0.1em 0;
+}
+.page-opml details > summary::-webkit-details-marker { display: none; }
+.page-opml details > summary::before {
+  content: "\25B8";
+  display: inline-block;
+  width: 1em;
+  color: var(--color-muted);
+  transition: transform 0.1s ease;
+}
+.page-opml details[open] > summary::before { transform: rotate(90deg); }
+.page-opml li.leaf { padding-left: 1em; }
+.page-opml .rss-tag {
+  font-size: 0.7em;
+  color: var(--color-muted);
+  border: 1px solid var(--color-border);
+  border-radius: 4px;
+  padding: 0 0.3em;
+  margin-left: 0.4em;
+  vertical-align: middle;
+  text-decoration: none;
+}
+.page-opml a.rss-tag:hover { border-color: var(--color-muted); text-decoration: none; }
+
+/* Directory listing: one table of entries at the Markdown reading measure. */
+.page-directory main { max-width: 46rem; margin: 0 auto; }
+.page-directory h1 {
+  font-size: 1.5em;
+  font-weight: 600;
+  line-height: 1.25;
+  margin: 0 0 1em;
+  padding-bottom: 0.3em;
+  border-bottom: 1px solid var(--color-border);
+  word-wrap: break-word;
+}
+.page-directory table { width: 100%; border-collapse: collapse; }
+.page-directory :is(th, td) { text-align: left; padding: 0.35em 0.5em; border-bottom: 1px solid var(--color-border); }
+.page-directory th { font-weight: 600; color: var(--color-muted); font-size: 0.9em; }
+.page-directory td.name { word-break: break-word; }
+.page-directory tr.dir td.name a { font-weight: 600; }
+.page-directory :is(.size, .modified) { white-space: nowrap; color: var(--color-muted); font-size: 0.9em; }
+.page-directory :is(th.size, td.size) { text-align: right; }
+.page-directory tr.empty td { color: var(--color-muted); font-style: italic; }
+@media (max-width: 32rem) {
+  .page-directory .modified { display: none; }
+}
+
+/* 404: a short message under an oversized status heading, centered. */
+.page-404 {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.page-404 main { max-width: 32rem; text-align: center; }
+.page-404 h1 { font-size: 4em; margin: 0; font-weight: 700; color: var(--color-muted); }
+.page-404 p { margin: 0.5em 0 0; }

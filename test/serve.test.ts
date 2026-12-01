@@ -10,7 +10,7 @@ const domainFolder = join(domainsDir, "example.com");
 /** A shipped CSS asset, used to exercise cache headers on externalized styles. */
 const baseCss = resolve(
   __dirname,
-  "../domains.example/default/css/base.css",
+  "../domains.example/default/css/site.css",
 );
 
 const config: Config = {

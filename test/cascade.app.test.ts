@@ -49,9 +49,9 @@ describe("cascade end-to-end", () => {
     expect(res.status).toBe(404);
     const body = await res.text();
     expect(body).toContain("404");
-    // Only the layout the styled 404.eta extends emits this external sheet link;
+    // Only the styled 404.eta sets this body class;
     // the minimal embedded NOT_FOUND_FALLBACK inlines its CSS instead.
-    expect(body).toContain('href="/css/404.css"');
+    expect(body).toContain('<body class="page-404">');
   });
 
   it("wraps a .md file in the styled markdown template found via the cascade", async () => {
@@ -62,9 +62,9 @@ describe("cascade end-to-end", () => {
     expect(res.status).toBe(200);
     const body = await res.text();
     expect(body).toContain('<h1 id="notes">Notes</h1>');
-    // Only the layout the styled markdown.eta extends emits this external sheet
-    // link; the embedded MARKDOWN_FALLBACK inlines its CSS — so the cascade won.
-    expect(body).toContain('href="/css/markdown.css"');
+    // Only the styled markdown.eta sets this body class;
+    // the embedded MARKDOWN_FALLBACK inlines its CSS — so the cascade won.
+    expect(body).toContain('<body class="page-markdown">');
   });
 
   it("serves the example-dir welcome page when no default folder exists locally", async () => {

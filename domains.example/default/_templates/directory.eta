@@ -1,4 +1,4 @@
-<% layout("layout", { title: it.title, stylesheet: "directory", bodyClass: "page-directory" }) %>
+<% layout("layout", { title: it.title, bodyClass: "page-directory" }) %>
 <h1>Index of <code><%= it.path %></code></h1>
 <table>
 <thead>

@@ -69,7 +69,7 @@ describe("shipped default templates render via the layout", () => {
   const cases = {
     markdown: {
       data: { title: "Title", body: "<h1>Title</h1><p>hi</p>" },
-      stylesheet: "markdown",
+      bodyClass: "page-markdown",
       title: "Title",
       bodyText: "<h1>Title</h1>",
     },
@@ -81,13 +81,13 @@ describe("shipped default templates render via the layout", () => {
         body: '<ul class="outline"><li class="leaf">node</li></ul>',
         opmlHref: "index.opml?format=opml",
       },
-      stylesheet: "opml",
+      bodyClass: "page-opml",
       title: "Title",
       bodyText: '<li class="leaf">node</li>',
     },
     "404": {
       data: { path: "/missing.html" },
-      stylesheet: "404",
+      bodyClass: "page-404",
       // The layout's title comes from the child template's own layout data.
       title: "404 Not Found",
       bodyText: "<h1>404</h1>",
@@ -97,12 +97,12 @@ describe("shipped default templates render via the layout", () => {
   for (const name of ["markdown", "opml", "404"] as const) {
     const c = cases[name];
 
-    it(`${name}.eta emits the base and page stylesheet links`, () => {
+    it(`${name}.eta links only the site stylesheet and sets its page class`, () => {
       const html = render(name, c.data);
-      expect(html).toContain('<link rel="stylesheet" href="/css/base.css">');
-      expect(html).toContain(
-        `<link rel="stylesheet" href="/css/${c.stylesheet}.css">`,
-      );
+      expect(html.match(/<link rel="stylesheet"[^>]*>/g)).toEqual([
+        '<link rel="stylesheet" href="/css/site.css">',
+      ]);
+      expect(html).toContain(`<body class="${c.bodyClass}">`);
     });
 
     it(`${name}.eta emits the favicon and manifest links`, () => {

@@ -189,7 +189,11 @@ describe("admin form", () => {
     const app = createApp({ ...config, exampleDir });
     const res = await request("/admin", "site.test", { headers: { Authorization: auth("andrew", "plainpass") } }, app);
     expect(res.status).toBe(200);
-    expect(await res.text()).toContain('href="/css/admin.css"');
+    const body = await res.text();
+    expect(body.match(/<link rel="stylesheet"[^>]*>/g)).toEqual([
+      '<link rel="stylesheet" href="/css/site.css">',
+      '<link rel="stylesheet" href="/css/admin.css">',
+    ]);
   });
 });
 

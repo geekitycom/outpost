@@ -1,2 +1,2 @@
-<% layout("layout", { stylesheet: "markdown", bodyClass: "page-markdown", markdownHref: it.markdownHref }) %>
+<% layout("layout", { bodyClass: "page-markdown", markdownHref: it.markdownHref }) %>
 <%~ it.body %>

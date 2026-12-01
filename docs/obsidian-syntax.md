@@ -29,7 +29,7 @@ endings.
 
 ## Highlights
 
-`==text==` renders as `<mark>text</mark>`. The shipped `markdown.css` gives
+`==text==` renders as `<mark>text</mark>`. The shipped `site.css` gives
 it a yellow background. A colored highlight such as `==🔴text==` renders the
 same way, with the emoji kept as text. Outpost does not map emoji to colors.
 
@@ -77,7 +77,7 @@ A blockquote whose first line is `[!type]` renders as a callout:
 - Callouts can nest: `> > [!note]` inside a callout.
 - Every line of a callout must start with `>`.
 
-The shipped `markdown.css` colors callouts by type: `note` and `info` blue,
+The shipped `site.css` colors callouts by type: `note` and `info` blue,
 `tip` and `success` green, `warning` and `question` yellow, `danger` and
 `bug` red, and `quote` and `example` grey. Obsidian's aliases of these types,
 such as `caution` and `error`, get the same colors. Other types are blue.
@@ -122,7 +122,7 @@ nothing else in the paragraph:
   a block inside a paragraph.
 - An embed of any other file, such as a PDF, shows as a link.
 
-The shipped `markdown.css` draws an embed with a thin left border and a small
+The shipped `site.css` draws an embed with a thin left border and a small
 link to the source above it.
 
 ## Raw Markdown output
